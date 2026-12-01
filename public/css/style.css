@@ -1,0 +1,120 @@
+body{
+  font-family: "Plus Jakarta Sans", sans-serif !important;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.page-content {
+  flex: 1;
+}
+.navbar{
+    height:5rem;
+    background-color: white;
+    
+}
+.fa-compass{
+    color:#fe424d;
+    font-size:2rem;
+}
+.nav-link{
+    color:#222222 ! important;
+}
+footer {
+  width: 100%;
+  background-color: #f8f9fa;
+  border-top: 1px solid #eaeaea;
+  padding: 16px 20px; /* Reduced padding to make it compact */
+  margin-top: 40px;
+}
+
+.f-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px; /* Tightened spacing between rows */
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.f-info-social {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  font-size: 16px; /* Slightly smaller, more balanced icon size */
+  color: #222;
+}
+
+.f-into > div:nth-child(2) {
+  font-size: 13px;
+  color: #717171;
+}
+
+.f-info-links {
+  display: flex;
+  justify-content: center;
+  gap: 15px;
+}
+
+.f-info-links a {
+  font-size: 13px;
+  color: #222;
+  text-decoration: none;
+}
+
+.f-info-links a:hover {
+  text-decoration: underline;
+}
+.card{
+  border:none !important;
+  margin-bottom: 2rem;
+}
+
+.card-img-top{
+  border-radius: 1rem !important;
+  width: 100% !important;
+  object-fit: cover !important;
+}
+
+.card-body{
+  padding: 0;
+ 
+}
+
+.card-text p{
+  font-size: 400;
+}
+ 
+.listing-link {
+    text-decoration: none;
+    color: inherit;
+}
+
+.card-img-overlay{
+  opacity: 0;
+}
+.card-img-overlay:hover{
+  opacity: 0.2;
+  background-color: white;
+}
+.add-btn{
+  background-color: #fe424d;
+  border: none !important;
+}
+.show-card {
+    width: 100%;
+    border: none !important;
+}
+
+.show-img {
+    height: 20rem;
+    object-fit: cover;
+    border-radius: 1rem;
+}
+.edit-btn {
+    background-color: #fe424d !important;
+    border: none !important;
+    color: white !important;
+}
+

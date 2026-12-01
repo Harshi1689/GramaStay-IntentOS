@@ -1,0 +1,155 @@
+<% layout("/layouts/boilerplate") -%>
+
+<div class="row">
+    <div class="col-lg-8 offset-lg-2">
+        <h3>Edit Your Listing</h3>
+
+        <form method="POST" action="/listings/<%= listings._id %>?_method=PUT" novalidate class="needs-validation">
+
+            <div class="mb-3">
+                <label for="title" class="form-label">Title</label>
+                <input
+                    name="listing[title]"
+                    value="<%= listings.title %>"
+                    id="title"
+                    type="text"
+                    class="form-control"
+                    required>
+            </div>
+
+            <div class="mb-3">
+                <label for="description" class="form-label">Description</label>
+                <textarea
+                    name="listing[description]"
+                    id="description"
+                    class="form-control"
+                    rows="3"
+                    required><%= listings.description %></textarea>
+            </div>
+
+            <div class="mb-3">
+                <label for="image" class="form-label">Image Link</label>
+                <input
+                    name="listing[image][url]"
+                    value="<%= listings.image?.url || '' %>"
+                    id="image"
+                    type="url"
+                    class="form-control">
+            </div>
+
+            <div class="row">
+                <div class="mb-3 col-md-4">
+                    <label for="price" class="form-label">Price per night (&#8377;)</label>
+                    <input
+                        name="listing[price]"
+                        value="<%= listings.price %>"
+                        id="price"
+                        type="number"
+                        min="0"
+                        class="form-control"
+                        required>
+                </div>
+
+                <div class="mb-3 col-md-4">
+                    <label for="propertyType" class="form-label">Property Type</label>
+                    <select name="listing[propertyType]" id="propertyType" class="form-select">
+                        <% (typeof propertyTypes !== 'undefined' ? propertyTypes : ['homestay','cottage','villa','farmstay','treehouse','cabin','heritage','eco-lodge']).forEach(function(type) { %>
+                            <option value="<%= type %>" <%= listings.propertyType === type ? 'selected' : '' %>><%= type.charAt(0).toUpperCase() + type.slice(1) %></option>
+                        <% }); %>
+                    </select>
+                </div>
+
+                <div class="mb-3 col-md-4">
+                    <label for="maxGuests" class="form-label">Max Guests</label>
+                    <input
+                        name="listing[maxGuests]"
+                        value="<%= listings.maxGuests || 2 %>"
+                        id="maxGuests"
+                        type="number"
+                        min="1"
+                        max="30"
+                        class="form-control"
+                        required>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="mb-3 col-md-4">
+                    <label for="location" class="form-label">Location / Town</label>
+                    <input
+                        name="listing[location]"
+                        value="<%= listings.location %>"
+                        id="location"
+                        type="text"
+                        class="form-control"
+                        required>
+                </div>
+
+                <div class="mb-3 col-md-4">
+                    <label for="state" class="form-label">State</label>
+                    <input
+                        name="listing[state]"
+                        value="<%= listings.state || '' %>"
+                        id="state"
+                        type="text"
+                        class="form-control">
+                </div>
+
+                <div class="mb-3 col-md-4">
+                    <label for="country" class="form-label">Country</label>
+                    <input
+                        name="listing[country]"
+                        value="<%= listings.country %>"
+                        id="country"
+                        type="text"
+                        class="form-control"
+                        required>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Amenities</label>
+                <div class="d-flex flex-wrap gap-3">
+                    <% const amenityChoices = typeof knownAmenities !== 'undefined' ? knownAmenities : ['wifi','parking','breakfast','kitchen','ac','garden','mountain-view','pet-friendly','workspace','bonfire']; %>
+                    <% const currentAmenities = Array.isArray(listings.amenities) ? listings.amenities : []; %>
+                    <% amenityChoices.forEach(function(amenity) { %>
+                        <div class="form-check">
+                            <input
+                                class="form-check-input"
+                                type="checkbox"
+                                name="listing[amenities]"
+                                value="<%= amenity %>"
+                                id="edit-amenity-<%= amenity %>"
+                                <%= currentAmenities.includes(amenity) ? 'checked' : '' %>>
+                            <label class="form-check-label" for="edit-amenity-<%= amenity %>"><%= amenity %></label>
+                        </div>
+                    <% }); %>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="mb-3 col-md-6">
+                    <label for="hostName" class="form-label">Host Name</label>
+                    <input
+                        name="listing[hostName]"
+                        value="<%= listings.hostName || '' %>"
+                        id="hostName"
+                        type="text"
+                        class="form-control">
+                </div>
+                <div class="mb-3 col-md-6">
+                    <label for="houseRules" class="form-label">House Rules (comma separated)</label>
+                    <input
+                        name="listing[houseRules]"
+                        value="<%= Array.isArray(listings.houseRules) ? listings.houseRules.join(', ') : '' %>"
+                        id="houseRules"
+                        type="text"
+                        class="form-control">
+                </div>
+            </div>
+
+            <button class="btn btn-dark add-btn">Update</button>
+            <br><br>
+        </form>
+    </div>
+</div>

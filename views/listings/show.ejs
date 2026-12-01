@@ -1,0 +1,47 @@
+
+<% layout("/layouts/boilerplate") -%>
+
+<div class="row">
+    <div class="col-8 offset-2">
+
+        <h3>Listing Details</h3>
+
+        <div class="card show-card">
+            <img
+    src="<%= listings.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+    class="card-img-top show-img"
+    alt="listing_image"
+    onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';">
+
+            <div class="card-body">
+                <p class="card-text">
+                    <b><%= listings.title %></b>
+                    <br>
+                    <%= listings.description %>
+                    <br>
+                    &#8377; <%= listings.price != null
+                ? listings.price.toLocaleString("en-IN")
+                : "Price not available" %>
+                    <br>
+                    <%= listings.location %>
+                    <br>
+                    <%= listings.country %>
+                </p>
+            </div>
+        </div>
+
+        <br>
+
+        <a href="/listings/<%= listings._id %>/edit"
+           class="btn edit-btn">Edit</a>
+
+        <form
+            method="POST"
+            action="/listings/<%= listings._id %>?_method=DELETE"
+            class="d-inline">
+
+            <button class="btn btn-dark">Delete</button>
+        </form>
+
+    </div>
+</div>
