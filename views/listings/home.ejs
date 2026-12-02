@@ -1,0 +1,278 @@
+<% layout("/layouts/boilerplate") -%>
+<% isFullBleed = true; pageTitle = "Intent-Based Rural Stays"; %>
+
+<section class="gs-hero">
+  <div class="gs-shell">
+    <div class="row align-items-center g-4 g-lg-5">
+      <div class="col-lg-7">
+        <div class="gs-eyebrow">GramaStay IntentOS &middot; Rural &amp; Heritage Hospitality</div>
+        <h1 class="gs-hero-title">
+          Describe the stay you need. We assemble the verified options.
+        </h1>
+        <p class="gs-hero-subtitle">
+          Skip manual filter hunting. State your destination, guest count, nightly budget, and essential amenities in plain language to query verified village homestays directly.
+        </p>
+
+        <form action="/listings" method="GET" class="gs-intent-box" id="heroIntentForm">
+          <label for="heroIntentInput" class="gs-intent-label">
+            Describe your stay goal
+          </label>
+          <div class="gs-intent-input-row">
+            <input
+              id="heroIntentInput"
+              name="intent"
+              type="text"
+              class="gs-intent-input"
+              placeholder="e.g. Find three homestays in Coorg for two people, under ₹2000 with Wi-Fi and parking"
+              autocomplete="off"
+              required
+            >
+            <button type="submit" class="gs-btn gs-btn-primary">
+              Run Intent
+            </button>
+          </div>
+
+          <div class="gs-prompt-chips">
+            <button type="button" class="gs-chip js-intent-chip" data-prompt="Find three homestays in Coorg for two people under ₹2000 with Wi-Fi and parking">
+              Coorg &middot; 2 guests &middot; under ₹2,000 &middot; Wi-Fi &amp; parking
+            </button>
+            <button type="button" class="gs-chip js-intent-chip" data-prompt="Affordable cottages in Chikmagalur under ₹2000">
+              Chikmagalur cottages under ₹2,000
+            </button>
+            <button type="button" class="gs-chip js-intent-chip" data-prompt="Pet-friendly stays in Wayanad with breakfast">
+              Pet-friendly Wayanad stays
+            </button>
+          </div>
+        </form>
+
+        <div class="gs-stats-strip">
+          <div>
+            <div class="gs-stat-val"><%= stats.totalListings %></div>
+            <div class="gs-stat-label">Verified available stays</div>
+          </div>
+          <div>
+            <div class="gs-stat-val"><%= stats.totalDestinations %></div>
+            <div class="gs-stat-label">Rural &amp; hill destinations</div>
+          </div>
+          <div>
+            <div class="gs-stat-val">&#8377;<%= stats.minPrice ? stats.minPrice.toLocaleString("en-IN") : "0" %></div>
+            <div class="gs-stat-label">Starting nightly rate</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-5">
+        <% const spotlight = featuredListings && featuredListings.length ? featuredListings[0] : null; %>
+        <div class="gs-hero-media">
+          <img
+            src="<%= spotlight?.image?.url || 'https://images.unsplash.com/photo-1587381420270-3e1a5b9e6904?auto=format&fit=crop&w=900&q=80' %>"
+            alt="<%= spotlight ? spotlight.title : 'Rural homestay veranda' %>"
+            class="gs-hero-img"
+            onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+          >
+          <div class="gs-hero-caption">
+            <div>
+              <div class="fw-semibold"><%= spotlight ? spotlight.title : "Kodagu Coffee Estate Homestay" %></div>
+              <div class="text-muted small">
+                <%= spotlight ? `${spotlight.location}${spotlight.state ? ', ' + spotlight.state : ''}` : 'Coorg, Karnataka' %>
+              </div>
+            </div>
+            <% if (spotlight) { %>
+              <a href="/listings/<%= spotlight._id %>" class="gs-btn gs-btn-outline gs-btn-sm">
+                &#8377;<%= spotlight.price.toLocaleString("en-IN") %>/night
+              </a>
+            <% } %>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="gs-section" id="featured-stays">
+  <div class="gs-shell">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+      <div>
+        <div class="gs-eyebrow">Curated Inventory</div>
+        <h2 class="gs-section-title mb-0">Featured Homestays &amp; Retreats</h2>
+      </div>
+      <a href="/listings" class="gs-btn gs-btn-outline gs-btn-sm">Browse all stays</a>
+    </div>
+
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+      <% for (let listing of featuredListings) { %>
+        <div class="col">
+          <article class="gs-stay-card">
+            <a href="/listings/<%= listing._id %>" class="gs-stay-media">
+              <img
+                src="<%= listing.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+                alt="<%= listing.title %>"
+                class="gs-stay-img"
+                onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+              >
+              <span class="gs-stay-type-pill"><%= listing.propertyType || 'homestay' %></span>
+            </a>
+            <div class="gs-stay-body">
+              <div class="gs-stay-loc">
+                <%= listing.location %><%= listing.state ? ', ' + listing.state : '' %>
+              </div>
+              <h3 class="gs-stay-title">
+                <a href="/listings/<%= listing._id %>"><%= listing.title %></a>
+              </h3>
+              <p class="gs-stay-desc"><%= listing.description %></p>
+
+              <% if (Array.isArray(listing.amenities) && listing.amenities.length) { %>
+                <div class="gs-amenity-row">
+                  <% listing.amenities.slice(0, 3).forEach(function(am) { %>
+                    <span class="gs-tag"><%= am %></span>
+                  <% }); %>
+                  <span class="gs-tag">Up to <%= listing.maxGuests || 2 %> guests</span>
+                </div>
+              <% } %>
+
+              <div class="gs-stay-footer">
+                <div class="gs-price">
+                  &#8377;<%= listing.price ? listing.price.toLocaleString("en-IN") : 0 %>
+                  <span>/ night</span>
+                </div>
+                <% if (listing.rating !== null && listing.rating !== undefined) { %>
+                  <div class="gs-rating">
+                    <i class="fa-solid fa-star text-success me-1"></i><%= listing.rating.toFixed(1) %>
+                    <span class="text-muted fw-normal">(<%= listing.reviewCount || 0 %>)</span>
+                  </div>
+                <% } %>
+              </div>
+            </div>
+          </article>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</section>
+
+<section class="gs-section gs-section-stone" id="destinations">
+  <div class="gs-shell">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+      <div>
+        <div class="gs-eyebrow">Regional Coverage</div>
+        <h2 class="gs-section-title mb-0">Popular Rural &amp; Hill Destinations</h2>
+      </div>
+      <a href="/listings" class="gs-btn gs-btn-outline gs-btn-sm">View all locations</a>
+    </div>
+
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4">
+      <% for (let dest of destinations) { %>
+        <div class="col">
+          <a href="/listings?location=<%= encodeURIComponent(dest.location) %>" class="gs-dest-card">
+            <img
+              src="<%= dest.sampleImage || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+              alt="<%= dest.location %>"
+              class="gs-dest-img"
+              onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+            >
+            <div class="gs-dest-body d-flex justify-content-between align-items-center">
+              <div>
+                <div class="gs-dest-name"><%= dest.location %></div>
+                <div class="gs-dest-meta">
+                  <%= dest.state ? dest.state + ', ' : '' %><%= dest.country %> &middot; <%= dest.count %> <%= dest.count === 1 ? 'stay' : 'stays' %>
+                </div>
+              </div>
+              <div class="text-end">
+                <div class="small text-muted">From</div>
+                <div class="fw-semibold">&#8377;<%= dest.minPrice.toLocaleString("en-IN") %></div>
+              </div>
+            </div>
+          </a>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</section>
+
+<section class="gs-section" id="how-it-works">
+  <div class="gs-shell">
+    <div class="mb-4">
+      <div class="gs-eyebrow">System Architecture</div>
+      <h2 class="gs-section-title">How GramaStay IntentOS Works</h2>
+      <p class="gs-lead">
+        Instead of returning unverified chat suggestions, every request is translated into structured constraints and executed against live property records.
+      </p>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-md-4">
+        <div class="gs-step-card">
+          <div class="gs-step-num">01</div>
+          <h3 class="gs-step-title">Parse Intent &amp; Constraints</h3>
+          <p class="gs-step-copy">
+            Extract destination, guest capacity, nightly budget ceiling, property type, and mandatory amenities into a validated JSON specification.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="gs-step-card">
+          <div class="gs-step-num">02</div>
+          <h3 class="gs-step-title">Execute Verified API Workflows</h3>
+          <p class="gs-step-copy">
+            Run predefined, permission-checked queries against MongoDB listings rather than unconstrained text generation or static mock data.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="gs-step-card">
+          <div class="gs-step-num">03</div>
+          <h3 class="gs-step-title">Verify &amp; Surface Real Differences</h3>
+          <p class="gs-step-copy">
+            Confirm returned stays satisfy every requested constraint, report partial availability honestly, and organize results for action.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="gs-section gs-section-white" id="trust-safety">
+  <div class="gs-shell">
+    <div class="row align-items-center g-4">
+      <div class="col-lg-5">
+        <div class="gs-eyebrow">Trust &amp; Transparency</div>
+        <h2 class="gs-section-title">Designed for dependable local hospitality</h2>
+        <p class="gs-lead mb-4">
+          Every listing states real occupancy limits, clear house rules, and transparent INR nightly pricing without fabricated ratings.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <a href="/listings" class="gs-btn gs-btn-primary">Explore All Stays</a>
+          <a href="/listings/new" class="gs-btn gs-btn-outline">List Your Property</a>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <div class="gs-trust-card">
+              <h3 class="gs-step-title">Transparent Pricing</h3>
+              <p class="gs-step-copy">Nightly rates in INR match database records directly, so budget constraints filter reliably.</p>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="gs-trust-card">
+              <h3 class="gs-step-title">Honest Verification</h3>
+              <p class="gs-step-copy">Ratings appear only when real review data exists. Missing matches are reported clearly.</p>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="gs-trust-card">
+              <h3 class="gs-step-title">Explicit House Rules</h3>
+              <p class="gs-step-copy">Check-in hours, guest caps, and property guidelines are listed upfront on every stay page.</p>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div class="gs-trust-card">
+              <h3 class="gs-step-title">Owner Accountability</h3>
+              <p class="gs-step-copy">Local hosts manage their own property details, availability status, and direct stay enquiries.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

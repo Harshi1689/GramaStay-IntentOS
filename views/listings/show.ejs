@@ -1,47 +1,234 @@
-
 <% layout("/layouts/boilerplate") -%>
+<% pageTitle = listings.title; %>
+<%
+  const AMENITY_META = {
+    wifi: { label: "High-speed Wi-Fi", icon: "fa-wifi" },
+    parking: { label: "Free Parking", icon: "fa-square-parking" },
+    breakfast: { label: "Breakfast Included", icon: "fa-mug-hot" },
+    kitchen: { label: "Guest Kitchen", icon: "fa-utensils" },
+    ac: { label: "Air Conditioning", icon: "fa-snowflake" },
+    garden: { label: "Garden / Courtyard", icon: "fa-leaf" },
+    "mountain-view": { label: "Mountain View", icon: "fa-mountain" },
+    "pet-friendly": { label: "Pet Friendly", icon: "fa-paw" },
+    workspace: { label: "Dedicated Workspace", icon: "fa-laptop" },
+    bonfire: { label: "Evening Bonfire", icon: "fa-fire" },
+    "lake-view": { label: "Waterfront / Lake View", icon: "fa-water" },
+    pool: { label: "Swimming Pool", icon: "fa-person-swimming" }
+  };
+%>
 
-<div class="row">
-    <div class="col-8 offset-2">
+<nav class="gs-breadcrumb" aria-label="Breadcrumb">
+  <a href="/listings">Explore Stays</a>
+  <span class="mx-1">/</span>
+  <% if (listings.state) { %>
+    <span><%= listings.state %></span>
+    <span class="mx-1">/</span>
+  <% } %>
+  <a href="/listings?location=<%= encodeURIComponent(listings.location) %>"><%= listings.location %></a>
+</nav>
 
-        <h3>Listing Details</h3>
+<div class="mb-4">
+  <div class="gs-eyebrow">
+    <%= (listings.propertyType || 'homestay').toUpperCase() %> &middot; <%= listings.location %><%= listings.state ? ', ' + listings.state : '' %>, <%= listings.country %>
+  </div>
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-2">
+    <h1 class="gs-page-title mb-0"><%= listings.title %></h1>
+    <% if (listings.rating !== null && listings.rating !== undefined) { %>
+      <div class="gs-rating">
+        <i class="fa-solid fa-star text-success me-1"></i>
+        <%= listings.rating.toFixed(1) %>
+        <span class="text-muted fw-normal">(<%= listings.reviewCount || 0 %> verified reviews)</span>
+      </div>
+    <% } %>
+  </div>
+</div>
 
-        <div class="card show-card">
-            <img
-    src="<%= listings.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
-    class="card-img-top show-img"
-    alt="listing_image"
-    onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';">
+<div class="row g-4">
+  <div class="col-lg-8">
+    <img
+      src="<%= listings.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+      class="gs-show-hero-img"
+      alt="<%= listings.title %>"
+      onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+    >
 
-            <div class="card-body">
-                <p class="card-text">
-                    <b><%= listings.title %></b>
-                    <br>
-                    <%= listings.description %>
-                    <br>
-                    &#8377; <%= listings.price != null
-                ? listings.price.toLocaleString("en-IN")
-                : "Price not available" %>
-                    <br>
-                    <%= listings.location %>
-                    <br>
-                    <%= listings.country %>
-                </p>
+    <div class="gs-spec-strip">
+      <div>
+        <div class="gs-spec-label">Property Type</div>
+        <div class="gs-spec-val"><%= listings.propertyType || 'Homestay' %></div>
+      </div>
+      <div>
+        <div class="gs-spec-label">Capacity</div>
+        <div class="gs-spec-val">Up to <%= listings.maxGuests || 2 %> guests</div>
+      </div>
+      <div>
+        <div class="gs-spec-label">Bedrooms</div>
+        <div class="gs-spec-val"><%= listings.bedrooms || 1 %> <%= (listings.bedrooms || 1) === 1 ? 'bedroom' : 'bedrooms' %></div>
+      </div>
+      <div>
+        <div class="gs-spec-label">Status</div>
+        <div class="gs-spec-val"><%= listings.isAvailable !== false ? 'Available' : 'Unavailable' %></div>
+      </div>
+    </div>
+
+    <section class="gs-detail-panel">
+      <h2 class="gs-detail-heading">About this accommodation</h2>
+      <p class="mb-0 text-muted"><%= listings.description %></p>
+    </section>
+
+    <section class="gs-detail-panel">
+      <h2 class="gs-detail-heading">Facilities &amp; Amenities</h2>
+      <% if (Array.isArray(listings.amenities) && listings.amenities.length > 0) { %>
+        <div class="gs-amenity-grid">
+          <% listings.amenities.forEach(function(am) {
+               const meta = AMENITY_META[am] || { label: am, icon: "fa-check" };
+          %>
+            <div class="gs-amenity-item">
+              <i class="fa-solid <%= meta.icon %>"></i>
+              <span><%= meta.label %></span>
             </div>
+          <% }); %>
+        </div>
+      <% } else { %>
+        <p class="text-muted small mb-0">No specific amenities listed by the host yet.</p>
+      <% } %>
+    </section>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <section class="gs-detail-panel h-100 mb-0">
+          <h2 class="gs-detail-heading">House Rules</h2>
+          <% if (Array.isArray(listings.houseRules) && listings.houseRules.length > 0) { %>
+            <ul class="ps-3 mb-0 text-muted small">
+              <% listings.houseRules.forEach(function(rule) { %>
+                <li class="mb-1"><%= rule %></li>
+              <% }); %>
+            </ul>
+          <% } else { %>
+            <p class="text-muted small mb-0">Standard check-in after 1:00 PM; check-out by 11:00 AM.</p>
+          <% } %>
+        </section>
+      </div>
+      <div class="col-md-6">
+        <section class="gs-detail-panel h-100 mb-0">
+          <h2 class="gs-detail-heading">Host &amp; Location</h2>
+          <p class="mb-1"><strong>Hosted by:</strong> <%= listings.hostName || 'Local GramaStay Host' %></p>
+          <p class="mb-2 text-muted small">
+            <%= listings.location %><%= listings.state ? ', ' + listings.state : '' %>, <%= listings.country %>
+          </p>
+          <a href="/listings?location=<%= encodeURIComponent(listings.location) %>" class="gs-btn gs-btn-outline gs-btn-sm">
+            More stays in <%= listings.location %>
+          </a>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <aside class="gs-booking-card">
+      <div class="d-flex justify-content-between align-items-baseline pb-3 mb-3 border-bottom">
+        <div>
+          <span class="fs-4 fw-bold">&#8377;<%= listings.price != null ? listings.price.toLocaleString("en-IN") : "N/A" %></span>
+          <span class="text-muted small">/ night</span>
+        </div>
+        <span class="gs-tag"><%= listings.isAvailable !== false ? 'Open for enquiry' : 'Unavailable' %></span>
+      </div>
+
+      <% if (typeof enquiryStatus !== 'undefined' && enquiryStatus === 'sent') { %>
+        <div class="alert alert-success small" role="alert">
+          <strong>Enquiry recorded</strong> (Ref: <code><%= enquiryRef %></code>).
+          Host <strong><%= listings.hostName || 'Local GramaStay Host' %></strong> has received your request for <%= listings.title %>.
+        </div>
+      <% } %>
+
+      <% if (typeof enquiryError !== 'undefined' && enquiryError) { %>
+        <div class="alert alert-danger small" role="alert">
+          <%= enquiryError %>
+        </div>
+      <% } %>
+
+      <form method="POST" action="/listings/<%= listings._id %>/enquire" class="needs-validation" novalidate>
+        <div class="mb-2">
+          <label for="guestName" class="form-label small fw-semibold">Full Name</label>
+          <input id="guestName" name="guestName" type="text" class="form-control form-control-sm" placeholder="Your name" required>
         </div>
 
-        <br>
+        <div class="mb-2">
+          <label for="guestEmail" class="form-label small fw-semibold">Email</label>
+          <input id="guestEmail" name="guestEmail" type="email" class="form-control form-control-sm" placeholder="you@example.com" required>
+        </div>
 
-        <a href="/listings/<%= listings._id %>/edit"
-           class="btn edit-btn">Edit</a>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label for="checkIn" class="form-label small fw-semibold">Check-in</label>
+            <input id="checkIn" name="checkIn" type="date" class="form-control form-control-sm">
+          </div>
+          <div class="col-6">
+            <label for="checkOut" class="form-label small fw-semibold">Check-out</label>
+            <input id="checkOut" name="checkOut" type="date" class="form-control form-control-sm">
+          </div>
+        </div>
 
-        <form
-            method="POST"
-            action="/listings/<%= listings._id %>?_method=DELETE"
-            class="d-inline">
+        <div class="mb-3">
+          <label for="guests" class="form-label small fw-semibold">Guests (max <%= listings.maxGuests || 2 %>)</label>
+          <select id="guests" name="guests" class="form-select form-select-sm">
+            <% for (let g = 1; g <= (listings.maxGuests || 2); g++) { %>
+              <option value="<%= g %>" <%= g === 2 ? 'selected' : '' %>><%= g %> <%= g === 1 ? 'guest' : 'guests' %></option>
+            <% } %>
+          </select>
+        </div>
 
-            <button class="btn btn-dark">Delete</button>
-        </form>
+        <button
+          type="submit"
+          class="gs-btn gs-btn-primary w-100"
+          <%= listings.isAvailable === false ? 'disabled' : '' %>
+        >
+          Send Stay Enquiry
+        </button>
+      </form>
 
-    </div>
+      <div class="mt-4 pt-3 border-top">
+        <div class="small fw-semibold text-muted mb-2">Listing Management</div>
+        <div class="d-flex gap-2">
+          <a href="/listings/<%= listings._id %>/edit" class="gs-btn gs-btn-outline gs-btn-sm flex-fill">Edit</a>
+          <form method="POST" action="/listings/<%= listings._id %>?_method=DELETE" class="flex-fill" onsubmit="return confirm('Delete this listing permanently?');">
+            <button type="submit" class="gs-btn gs-btn-danger-outline gs-btn-sm w-100">Delete</button>
+          </form>
+        </div>
+      </div>
+    </aside>
+  </div>
 </div>
+
+<% if (typeof relatedListings !== 'undefined' && relatedListings.length > 0) { %>
+  <section class="mt-5 pt-4 border-top">
+    <div class="gs-eyebrow">Continue Exploring</div>
+    <h2 class="gs-section-title mb-3">Similar Stays</h2>
+    <div class="row row-cols-1 row-cols-md-3 g-4">
+      <% relatedListings.forEach(function(rel) { %>
+        <div class="col">
+          <article class="gs-stay-card">
+            <a href="/listings/<%= rel._id %>" class="gs-stay-media">
+              <img
+                src="<%= rel.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+                alt="<%= rel.title %>"
+                class="gs-stay-img"
+                onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+              >
+            </a>
+            <div class="gs-stay-body">
+              <div class="gs-stay-loc"><%= rel.location %><%= rel.state ? ', ' + rel.state : '' %></div>
+              <h3 class="gs-stay-title"><a href="/listings/<%= rel._id %>"><%= rel.title %></a></h3>
+              <div class="gs-stay-footer">
+                <div class="gs-price">&#8377;<%= rel.price.toLocaleString("en-IN") %> <span>/ night</span></div>
+                <% if (rel.rating !== null && rel.rating !== undefined) { %>
+                  <div class="gs-rating"><i class="fa-solid fa-star text-success me-1"></i><%= rel.rating.toFixed(1) %></div>
+                <% } %>
+              </div>
+            </div>
+          </article>
+        </div>
+      <% }); %>
+    </div>
+  </section>
+<% } %>

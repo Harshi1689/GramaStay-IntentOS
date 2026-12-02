@@ -6,6 +6,7 @@ const {
   sanitizeListingPayload,
   buildListingQuery,
 } = require("../utils/listingValidator");
+const { parseQuickSearchIntent } = require("../utils/quickSearchParser");
 
 function assertValidObjectId(id) {
   if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -26,14 +27,104 @@ async function queryListings(rawQuery) {
   return { results, filter, sortOption, limit, normalizedAmenities };
 }
 
+async function getDestinationSummaries(limit = 8) {
+  const destinations = await Listing.aggregate([
+    { $match: { isAvailable: true } },
+    {
+      $group: {
+        _id: "$location",
+        state: { $first: "$state" },
+        country: { $first: "$country" },
+        count: { $sum: 1 },
+        minPrice: { $min: "$price" },
+        maxPrice: { $max: "$price" },
+        sampleImage: { $first: "$image.url" },
+      },
+    },
+    { $sort: { count: -1, minPrice: 1, _id: 1 } },
+    { $limit: limit },
+  ]);
+
+  return destinations.map((d) => ({
+    location: d._id,
+    state: d.state,
+    country: d.country,
+    count: d.count,
+    minPrice: d.minPrice,
+    maxPrice: d.maxPrice,
+    sampleImage: d.sampleImage,
+  }));
+}
+
 // ---------- SSR Controllers ----------
 
+exports.renderHome = async (req, res) => {
+  const [featuredListings, destinations, statsAgg] = await Promise.all([
+    Listing.find({ isAvailable: true, featured: true })
+      .sort({ rating: -1, price: 1 })
+      .limit(6)
+      .exec(),
+    getDestinationSummaries(6),
+    Listing.aggregate([
+      { $match: { isAvailable: true } },
+      {
+        $group: {
+          _id: null,
+          totalListings: { $sum: 1 },
+          minPrice: { $min: "$price" },
+          locations: { $addToSet: "$location" },
+        },
+      },
+    ]),
+  ]);
+
+  const rawStats = statsAgg[0] || {
+    totalListings: 0,
+    minPrice: 0,
+    locations: [],
+  };
+
+  res.render("listings/home.ejs", {
+    featuredListings,
+    destinations,
+    stats: {
+      totalListings: rawStats.totalListings,
+      totalDestinations: rawStats.locations.length,
+      minPrice: rawStats.minPrice,
+    },
+  });
+};
+
 exports.renderIndex = async (req, res) => {
-  const { results } = await queryListings(req.query);
+  const intentText = req.query.intent ? String(req.query.intent).trim() : "";
+  const intentParams = intentText ? parseQuickSearchIntent(intentText) : {};
+
+  // Merge natural-language intent constraints with explicit filter overrides
+  const mergedQuery = {
+    ...intentParams,
+    ...Object.fromEntries(
+      Object.entries(req.query).filter(
+        ([k, v]) => k !== "intent" && v !== undefined && v !== ""
+      )
+    ),
+  };
+
+  const [{ results, normalizedAmenities }, destinations] = await Promise.all([
+    queryListings(mergedQuery),
+    getDestinationSummaries(15),
+  ]);
+
   res.render("listings/index.ejs", {
     alllistings: results,
-    activeQuery: req.query,
+    activeQuery: {
+      ...mergedQuery,
+      intent: intentText,
+      amenities: normalizedAmenities,
+    },
+    parsedFromIntent: intentText ? intentParams : null,
     propertyTypes: PROPERTY_TYPES,
+    knownAmenities: KNOWN_AMENITIES,
+    destinations,
   });
 };
 
@@ -53,7 +144,64 @@ exports.renderShow = async (req, res) => {
     throw new ExpressError(404, "Listing not found");
   }
 
-  res.render("listings/show.ejs", { listings: listing });
+  const relatedListings = await Listing.find({
+    _id: { $ne: listing._id },
+    isAvailable: true,
+    $or: [{ location: listing.location }, { propertyType: listing.propertyType }],
+  })
+    .sort({ featured: -1, rating: -1 })
+    .limit(3)
+    .exec();
+
+  res.render("listings/show.ejs", {
+    listings: listing,
+    relatedListings,
+    enquiryStatus: req.query.enquiry || null,
+    enquiryRef: req.query.ref || null,
+    enquiryError: req.query.enquiryError || null,
+  });
+};
+
+exports.submitEnquiry = async (req, res) => {
+  const { id } = req.params;
+  assertValidObjectId(id);
+
+  const listing = await Listing.findById(id);
+  if (!listing) {
+    throw new ExpressError(404, "Listing not found");
+  }
+
+  const { guestName, guestEmail, guests, checkIn, checkOut } = req.body;
+  const guestCount = Number(guests) || 1;
+
+  if (!guestName || !String(guestName).trim()) {
+    return res.redirect(
+      `/listings/${id}?enquiryError=${encodeURIComponent("Please enter your full name.")}`
+    );
+  }
+  if (!guestEmail || !String(guestEmail).includes("@")) {
+    return res.redirect(
+      `/listings/${id}?enquiryError=${encodeURIComponent("Please enter a valid email address.")}`
+    );
+  }
+  if (!listing.isAvailable) {
+    return res.redirect(
+      `/listings/${id}?enquiryError=${encodeURIComponent("This stay is currently marked unavailable.")}`
+    );
+  }
+  if (guestCount > (listing.maxGuests || 2)) {
+    return res.redirect(
+      `/listings/${id}?enquiryError=${encodeURIComponent(`This property accommodates at most ${listing.maxGuests || 2} guests.`)}`
+    );
+  }
+  if (checkIn && checkOut && new Date(checkOut) <= new Date(checkIn)) {
+    return res.redirect(
+      `/listings/${id}?enquiryError=${encodeURIComponent("Check-out date must be after check-in date.")}`
+    );
+  }
+
+  const ref = `GS-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  res.redirect(`/listings/${id}?enquiry=sent&ref=${encodeURIComponent(ref)}`);
 };
 
 exports.createListing = async (req, res) => {
@@ -161,34 +309,12 @@ exports.apiShowListing = async (req, res) => {
 };
 
 exports.apiListDestinations = async (req, res) => {
-  const destinations = await Listing.aggregate([
-    { $match: { isAvailable: true } },
-    {
-      $group: {
-        _id: "$location",
-        state: { $first: "$state" },
-        country: { $first: "$country" },
-        count: { $sum: 1 },
-        minPrice: { $min: "$price" },
-        maxPrice: { $max: "$price" },
-        sampleImage: { $first: "$image.url" },
-      },
-    },
-    { $sort: { count: -1, _id: 1 } },
-  ]);
+  const destinations = await getDestinationSummaries(50);
 
   res.json({
     ok: true,
     count: destinations.length,
-    destinations: destinations.map((d) => ({
-      location: d._id,
-      state: d.state,
-      country: d.country,
-      count: d.count,
-      minPrice: d.minPrice,
-      maxPrice: d.maxPrice,
-      sampleImage: d.sampleImage,
-    })),
+    destinations,
   });
 };
 

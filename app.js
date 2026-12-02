@@ -6,6 +6,8 @@ const ejsMate = require("ejs-mate");
 const { PORT, NODE_ENV } = require("./config/env");
 const { connectDB } = require("./config/db");
 const ExpressError = require("./utils/ExpressError");
+const wrapasync = require("./utils/wrapasync");
+const listingController = require("./controllers/listingController");
 const listingRoutes = require("./routes/listingRoutes");
 const apiListingRoutes = require("./routes/apiListingRoutes");
 
@@ -20,9 +22,14 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(methodOverride("_method"));
 
-app.get("/", (req, res) => {
-  res.redirect("/listings");
+app.use((req, res, next) => {
+  res.locals.currentPath = req.path;
+  next();
 });
+
+app.get("/", wrapasync(listingController.renderHome));
+app.get("/privacy", (req, res) => res.render("pages/privacy.ejs"));
+app.get("/terms", (req, res) => res.render("pages/terms.ejs"));
 
 app.use("/listings", listingRoutes);
 app.use("/api", apiListingRoutes);
