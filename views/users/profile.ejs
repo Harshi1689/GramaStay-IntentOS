@@ -1,0 +1,122 @@
+<% layout("/layouts/boilerplate") -%>
+<% pageTitle = "Your Profile"; %>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+  <div>
+    <div class="gs-eyebrow">Account Profile</div>
+    <h1 class="gs-page-title mb-1"><%= profileUser.name %></h1>
+    <p class="text-muted mb-0">
+      <%= profileUser.email %> &middot;
+      <span class="gs-tag text-capitalize"><%= profileUser.role %></span>
+    </p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="/saved" class="gs-btn gs-btn-outline gs-btn-sm">Saved Stays (<%= (profileUser.savedListings || []).length %>)</a>
+    <% if (profileUser.role === 'owner' || profileUser.role === 'admin') { %>
+      <a href="/my-listings" class="gs-btn gs-btn-outline gs-btn-sm">My Properties (<%= myListings.length %>)</a>
+      <a href="/listings/new" class="gs-btn gs-btn-primary gs-btn-sm">+ List a Property</a>
+    <% } %>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <section class="gs-detail-panel">
+      <h2 class="gs-detail-heading">Role &amp; Permissions</h2>
+      <p class="small text-muted mb-3">
+        <% if (profileUser.role === 'owner' || profileUser.role === 'admin') { %>
+          Your account has <strong>Property Host</strong> permissions. You can create new listings and edit or delete properties you own.
+        <% } else { %>
+          Your account is currently in <strong>Traveler</strong> mode. Enable Host Mode if you want to publish and manage your own homestays.
+        <% } %>
+      </p>
+      <% if (profileUser.role !== 'admin') { %>
+        <form method="POST" action="/profile/role">
+          <input type="hidden" name="role" value="<%= profileUser.role === 'owner' ? 'traveler' : 'owner' %>">
+          <button type="submit" class="gs-btn gs-btn-outline gs-btn-sm">
+            <%= profileUser.role === 'owner' ? 'Switch to Traveler Mode' : 'Enable Host Mode' %>
+          </button>
+        </form>
+      <% } %>
+    </section>
+
+    <section class="gs-detail-panel">
+      <h2 class="gs-detail-heading">Recent Searches</h2>
+      <% if (Array.isArray(profileUser.recentSearches) && profileUser.recentSearches.length > 0) { %>
+        <ul class="list-unstyled mb-0">
+          <% profileUser.recentSearches.slice(0, 6).forEach(function(item) { %>
+            <li class="py-2 border-bottom d-flex justify-content-between align-items-center gap-2 small">
+              <a href="/listings?intent=<%= encodeURIComponent(item.query) %>" class="text-decoration-none text-dark">
+                &ldquo;<%= item.query %>&rdquo;
+              </a>
+              <span class="gs-tag"><%= item.resultCount %> hits</span>
+            </li>
+          <% }); %>
+        </ul>
+      <% } else { %>
+        <p class="small text-muted mb-0">No saved natural-language searches yet. Try searching from the homepage.</p>
+      <% } %>
+    </section>
+  </div>
+
+  <div class="col-lg-7">
+    <section class="gs-detail-panel">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="gs-detail-heading mb-0">Saved Accommodations</h2>
+        <a href="/saved" class="small text-decoration-none" style="color: var(--brand-forest);">View all</a>
+      </div>
+      <% const savedList = (profileUser.savedListings || []).filter(Boolean); %>
+      <% if (savedList.length > 0) { %>
+        <div class="row g-3">
+          <% savedList.slice(0, 4).forEach(function(stay) { %>
+            <div class="col-sm-6">
+              <div class="border rounded p-3 h-100 bg-light-subtle">
+                <div class="small fw-semibold" style="color: var(--brand-forest);"><%= stay.location %></div>
+                <a href="/listings/<%= stay._id %>" class="fw-semibold text-dark text-decoration-none d-block mb-1"><%= stay.title %></a>
+                <div class="small text-muted">&#8377;<%= stay.price.toLocaleString("en-IN") %> / night</div>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      <% } else { %>
+        <p class="small text-muted mb-0">You have not saved any properties yet. <a href="/listings">Explore stays</a> to bookmark favorites.</p>
+      <% } %>
+    </section>
+
+    <section class="gs-detail-panel">
+      <h2 class="gs-detail-heading">Your Stay Enquiries</h2>
+      <% if (myEnquiries.length > 0) { %>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0 small">
+            <thead>
+              <tr>
+                <th>Ref</th>
+                <th>Property</th>
+                <th>Guests</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% myEnquiries.forEach(function(enq) { %>
+                <tr>
+                  <td><code><%= enq.referenceCode %></code></td>
+                  <td>
+                    <% if (enq.listing) { %>
+                      <a href="/listings/<%= enq.listing._id %>" class="text-dark text-decoration-none"><%= enq.listing.title %></a>
+                    <% } else { %>
+                      <span class="text-muted">Listing removed</span>
+                    <% } %>
+                  </td>
+                  <td><%= enq.guests %></td>
+                  <td><span class="gs-tag text-capitalize"><%= enq.status %></span></td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="small text-muted mb-0">No stay enquiries submitted yet.</p>
+      <% } %>
+    </section>
+  </div>
+</div>

@@ -141,15 +141,33 @@
     <% for (let listing of alllistings) { %>
       <div class="col">
         <article class="gs-stay-card">
-          <a href="/listings/<%= listing._id %>" class="gs-stay-media">
-            <img
-              src="<%= listing.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
-              class="gs-stay-img"
-              alt="<%= listing.title %>"
-              onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
-            >
+          <div class="gs-stay-media">
+            <a href="/listings/<%= listing._id %>" class="d-block">
+              <img
+                src="<%= listing.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+                class="gs-stay-img"
+                alt="<%= listing.title %>"
+                onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+              >
+            </a>
             <span class="gs-stay-type-pill"><%= listing.propertyType || 'homestay' %></span>
-          </a>
+            <% const isSavedCard = typeof savedIds !== 'undefined' && savedIds.has(String(listing._id)); %>
+            <% if (typeof currentUser !== 'undefined' && currentUser) { %>
+              <button
+                type="button"
+                class="gs-save-pill js-save-toggle <%= isSavedCard ? 'is-saved' : '' %>"
+                data-listing-id="<%= listing._id %>"
+                aria-label="Save property"
+                title="<%= isSavedCard ? 'Remove from saved' : 'Save stay' %>"
+              >
+                <i class="<%= isSavedCard ? 'fa-solid' : 'fa-regular' %> fa-bookmark"></i>
+              </button>
+            <% } else { %>
+              <a href="/login" class="gs-save-pill" title="Sign in to save stay" aria-label="Sign in to save stay">
+                <i class="fa-regular fa-bookmark"></i>
+              </a>
+            <% } %>
+          </div>
           <div class="gs-stay-body">
             <div class="gs-stay-loc">
               <%= listing.location %><%= listing.state ? ', ' + listing.state : '' %> &middot; <%= listing.country %>

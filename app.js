@@ -2,14 +2,20 @@ const express = require("express");
 const path = require("path");
 const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
+const session = require("express-session");
+const { MongoStore } = require("connect-mongo");
 
-const { PORT, NODE_ENV } = require("./config/env");
+const { PORT, MONGO_URL, NODE_ENV, SESSION_SECRET } = require("./config/env");
 const { connectDB } = require("./config/db");
 const ExpressError = require("./utils/ExpressError");
 const wrapasync = require("./utils/wrapasync");
+const { attachCurrentUser } = require("./middleware/auth");
 const listingController = require("./controllers/listingController");
 const listingRoutes = require("./routes/listingRoutes");
+const authRoutes = require("./routes/authRoutes");
 const apiListingRoutes = require("./routes/apiListingRoutes");
+const apiAuthRoutes = require("./routes/apiAuthRoutes");
+const apiSavedRoutes = require("./routes/apiSavedRoutes");
 
 const app = express();
 
@@ -22,16 +28,40 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(methodOverride("_method"));
 
+const sessionStore = MongoStore.create({
+  mongoUrl: MONGO_URL,
+  collectionName: "sessions",
+  ttl: 14 * 24 * 60 * 60,
+});
+
+app.use(
+  session({
+    store: sessionStore,
+    secret: SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 14 * 24 * 60 * 60 * 1000,
+    },
+  })
+);
+
 app.use((req, res, next) => {
   res.locals.currentPath = req.path;
   next();
 });
+app.use(attachCurrentUser);
 
 app.get("/", wrapasync(listingController.renderHome));
 app.get("/privacy", (req, res) => res.render("pages/privacy.ejs"));
 app.get("/terms", (req, res) => res.render("pages/terms.ejs"));
 
+app.use("/", authRoutes);
 app.use("/listings", listingRoutes);
+app.use("/api/auth", apiAuthRoutes);
+app.use("/api/saved", apiSavedRoutes);
 app.use("/api", apiListingRoutes);
 
 app.use((req, res, next) => {
@@ -79,3 +109,4 @@ if (require.main === module) {
 }
 
 module.exports = app;
+module.exports.sessionStore = sessionStore;

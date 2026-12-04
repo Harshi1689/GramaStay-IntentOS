@@ -4,6 +4,11 @@ const app = require("../app");
 const { connectDB } = require("../config/db");
 const Listing = require("../models/listing");
 
+function extractSessionCookie(res) {
+  const raw = res.headers.get("set-cookie");
+  return raw ? raw.split(";")[0] : "";
+}
+
 async function run() {
   await connectDB();
   const server = app.listen(0);
@@ -52,10 +57,22 @@ async function run() {
     const notFoundRes = await fetch(`${baseUrl}/api/listings/${missingId}`);
     assert.strictEqual(notFoundRes.status, 404);
 
-    // 5. Full CRUD API roundtrip & cleanup
-    const createRes = await fetch(`${baseUrl}/api/listings`, {
+    // 5. Authenticate as seeded host owner for CRUD API roundtrip
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "host@gramastay.in",
+        password: "Host@1234",
+      }),
+    });
+    assert.strictEqual(loginRes.status, 200);
+    const cookie = extractSessionCookie(loginRes);
+    assert(cookie, "Expected session cookie on login");
+
+    const createRes = await fetch(`${baseUrl}/api/listings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
       body: JSON.stringify({
         title: "Verify Step 1 Test Homestay",
         description: "Temporary verification stay",
@@ -73,7 +90,7 @@ async function run() {
 
     const updateRes = await fetch(`${baseUrl}/api/listings/${created._id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Cookie: cookie },
       body: JSON.stringify({
         title: "Verify Step 1 Test Homestay Updated",
         description: "Updated description",
@@ -88,16 +105,19 @@ async function run() {
 
     const deleteRes = await fetch(`${baseUrl}/api/listings/${created._id}`, {
       method: "DELETE",
+      headers: { Cookie: cookie },
     });
     assert.strictEqual(deleteRes.status, 200);
 
     // 6. SSR routes check
-    const firstListing = await Listing.findOne({});
+    const firstListing = await Listing.findOne({ owner: { $ne: null } });
     const ssrIndex = await fetch(`${baseUrl}/listings`);
     assert.strictEqual(ssrIndex.status, 200);
     const ssrShow = await fetch(`${baseUrl}/listings/${firstListing._id}`);
     assert.strictEqual(ssrShow.status, 200);
-    const ssrEdit = await fetch(`${baseUrl}/listings/${firstListing._id}/edit`);
+    const ssrEdit = await fetch(`${baseUrl}/listings/${firstListing._id}/edit`, {
+      headers: { Cookie: cookie },
+    });
     assert.strictEqual(ssrEdit.status, 200);
     const editHtml = await ssrEdit.text();
     assert(!editHtml.includes("[object Object]"), "edit.ejs still renders [object Object]");
@@ -109,6 +129,7 @@ async function run() {
     });
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    if (app.sessionStore) await app.sessionStore.close();
     await mongoose.connection.close();
   }
 }

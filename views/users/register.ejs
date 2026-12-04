@@ -1,0 +1,58 @@
+<% layout("/layouts/boilerplate") -%>
+<% pageTitle = "Create Account"; %>
+
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <div class="gs-eyebrow">Join GramaStay</div>
+    <h1 class="gs-page-title mb-2">Create your account</h1>
+    <p class="text-muted mb-4">Save preferred homestays, track search intents, or publish and manage rural accommodations.</p>
+
+    <div class="gs-form-card">
+      <form method="POST" action="/register" class="needs-validation" novalidate>
+        <div class="mb-3">
+          <label for="regName" class="form-label">Full Name</label>
+          <input id="regName" name="name" type="text" class="form-control" placeholder="e.g. Ananya Rao" minlength="2" required>
+          <div class="invalid-feedback">Please enter your full name.</div>
+        </div>
+
+        <div class="mb-3">
+          <label for="regEmail" class="form-label">Email address</label>
+          <input id="regEmail" name="email" type="email" class="form-control" placeholder="ananya@example.com" required>
+          <div class="invalid-feedback">Please enter a valid email address.</div>
+        </div>
+
+        <div class="mb-3">
+          <label for="regPassword" class="form-label">Password (minimum 6 characters)</label>
+          <input id="regPassword" name="password" type="password" class="form-control" minlength="6" required>
+          <div class="invalid-feedback">Password must be at least 6 characters.</div>
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label">Account Role</label>
+          <div class="row g-2">
+            <div class="col-sm-6">
+              <label class="gs-detail-panel mb-0 d-block cursor-pointer p-3">
+                <input type="radio" name="role" value="traveler" class="form-check-input me-2" checked>
+                <strong>Traveler</strong>
+                <div class="small text-muted mt-1">Discover, compare, save stays, and submit enquiries.</div>
+              </label>
+            </div>
+            <div class="col-sm-6">
+              <label class="gs-detail-panel mb-0 d-block cursor-pointer p-3">
+                <input type="radio" name="role" value="owner" class="form-check-input me-2">
+                <strong>Property Host</strong>
+                <div class="small text-muted mt-1">Publish and manage your own homestays in addition to traveling.</div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="gs-btn gs-btn-primary w-100">Create Account</button>
+      </form>
+
+      <div class="mt-3 pt-3 border-top small text-muted">
+        Already have an account? <a href="/login" class="text-decoration-none fw-semibold" style="color: var(--brand-forest);">Sign in</a>
+      </div>
+    </div>
+  </div>
+</div>

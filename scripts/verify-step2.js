@@ -66,6 +66,7 @@ async function run() {
     console.log("ALL STEP 2 VERIFICATIONS PASSED");
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    if (app.sessionStore) await app.sessionStore.close();
     await mongoose.connection.close();
   }
 }

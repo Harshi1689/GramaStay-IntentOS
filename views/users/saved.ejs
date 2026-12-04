@@ -1,0 +1,53 @@
+<% layout("/layouts/boilerplate") -%>
+<% pageTitle = "Saved Stays"; %>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+  <div>
+    <div class="gs-eyebrow">Shortlist</div>
+    <h1 class="gs-page-title mb-1">Saved Accommodations</h1>
+    <p class="text-muted mb-0">
+      You have <strong><%= savedListings.length %></strong> saved <%= savedListings.length === 1 ? 'property' : 'properties' %>.
+    </p>
+  </div>
+  <a href="/listings" class="gs-btn gs-btn-outline gs-btn-sm">Browse More Stays</a>
+</div>
+
+<% if (savedListings.length === 0) { %>
+  <div class="gs-detail-panel text-center py-5">
+    <h2 class="gs-detail-heading">Your shortlist is empty</h2>
+    <p class="text-muted mb-3">Save homestays while exploring to revisit or compare them anytime.</p>
+    <a href="/listings" class="gs-btn gs-btn-primary">Explore Verified Stays</a>
+  </div>
+<% } else { %>
+  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+    <% savedListings.forEach(function(listing) { %>
+      <div class="col">
+        <article class="gs-stay-card">
+          <a href="/listings/<%= listing._id %>" class="gs-stay-media">
+            <img
+              src="<%= listing.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+              alt="<%= listing.title %>"
+              class="gs-stay-img"
+              onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+            >
+            <span class="gs-stay-type-pill"><%= listing.propertyType || 'homestay' %></span>
+          </a>
+          <div class="gs-stay-body">
+            <div class="gs-stay-loc"><%= listing.location %><%= listing.state ? ', ' + listing.state : '' %></div>
+            <h2 class="gs-stay-title">
+              <a href="/listings/<%= listing._id %>"><%= listing.title %></a>
+            </h2>
+            <p class="gs-stay-desc"><%= listing.description %></p>
+
+            <div class="gs-stay-footer">
+              <div class="gs-price">&#8377;<%= listing.price.toLocaleString("en-IN") %> <span>/ night</span></div>
+              <form method="POST" action="/saved/<%= listing._id %>/toggle">
+                <button type="submit" class="gs-btn gs-btn-outline gs-btn-sm">Remove</button>
+              </form>
+            </div>
+          </div>
+        </article>
+      </div>
+    <% }); %>
+  </div>
+<% } %>

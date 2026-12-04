@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Listing = require("../models/listing");
+const User = require("../models/user");
+const Enquiry = require("../models/enquiry");
 const { PROPERTY_TYPES, KNOWN_AMENITIES } = require("../models/listing");
 const ExpressError = require("../utils/ExpressError");
 const {
@@ -7,6 +9,7 @@ const {
   buildListingQuery,
 } = require("../utils/listingValidator");
 const { parseQuickSearchIntent } = require("../utils/quickSearchParser");
+const { setFlash } = require("../middleware/auth");
 
 function assertValidObjectId(id) {
   if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -99,7 +102,6 @@ exports.renderIndex = async (req, res) => {
   const intentText = req.query.intent ? String(req.query.intent).trim() : "";
   const intentParams = intentText ? parseQuickSearchIntent(intentText) : {};
 
-  // Merge natural-language intent constraints with explicit filter overrides
   const mergedQuery = {
     ...intentParams,
     ...Object.fromEntries(
@@ -113,6 +115,25 @@ exports.renderIndex = async (req, res) => {
     queryListings(mergedQuery),
     getDestinationSummaries(15),
   ]);
+
+  if (req.user && intentText) {
+    await User.findByIdAndUpdate(req.user._id, {
+      $push: {
+        recentSearches: {
+          $each: [
+            {
+              query: intentText,
+              intentType: "SEARCH_LISTINGS",
+              resultCount: results.length,
+              createdAt: new Date(),
+            },
+          ],
+          $position: 0,
+          $slice: 15,
+        },
+      },
+    });
+  }
 
   res.render("listings/index.ejs", {
     alllistings: results,
@@ -139,7 +160,7 @@ exports.renderShow = async (req, res) => {
   const { id } = req.params;
   assertValidObjectId(id);
 
-  const listing = await Listing.findById(id);
+  const listing = await Listing.findById(id).populate("owner", "name email role");
   if (!listing) {
     throw new ExpressError(404, "Listing not found");
   }
@@ -201,21 +222,35 @@ exports.submitEnquiry = async (req, res) => {
   }
 
   const ref = `GS-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  await Enquiry.create({
+    listing: listing._id,
+    user: req.user ? req.user._id : null,
+    guestName: String(guestName).trim(),
+    guestEmail: String(guestEmail).trim().toLowerCase(),
+    guests: guestCount,
+    checkIn: checkIn ? String(checkIn) : "",
+    checkOut: checkOut ? String(checkOut) : "",
+    referenceCode: ref,
+  });
+
   res.redirect(`/listings/${id}?enquiry=sent&ref=${encodeURIComponent(ref)}`);
 };
 
 exports.createListing = async (req, res) => {
   const payload = sanitizeListingPayload(req.body.listing);
+  payload.owner = req.user._id;
+  if (!req.body.listing?.hostName && req.user?.name) {
+    payload.hostName = req.user.name;
+  }
+
   const newListing = new Listing(payload);
   await newListing.save();
+  setFlash(req, "success", `Published "${newListing.title}".`);
   res.redirect(`/listings/${newListing._id}`);
 };
 
 exports.renderEditForm = async (req, res) => {
-  const { id } = req.params;
-  assertValidObjectId(id);
-
-  const listing = await Listing.findById(id);
+  const listing = req.targetListing || (await Listing.findById(req.params.id));
   if (!listing) {
     throw new ExpressError(404, "Listing not found");
   }
@@ -229,37 +264,29 @@ exports.renderEditForm = async (req, res) => {
 
 exports.updateListing = async (req, res) => {
   const { id } = req.params;
-  assertValidObjectId(id);
-
-  const existing = await Listing.findById(id);
-  if (!existing) {
-    throw new ExpressError(404, "Listing not found");
-  }
-
   const payload = sanitizeListingPayload(req.body.listing);
   await Listing.findByIdAndUpdate(id, payload, {
     runValidators: true,
     returnDocument: "after",
   });
+  setFlash(req, "success", "Listing updated.");
   res.redirect(`/listings/${id}`);
 };
 
 exports.deleteListing = async (req, res) => {
   const { id } = req.params;
-  assertValidObjectId(id);
-
   const deleted = await Listing.findByIdAndDelete(id);
   if (!deleted) {
     throw new ExpressError(404, "Listing not found");
   }
-
-  res.redirect("/listings");
+  setFlash(req, "info", `Deleted "${deleted.title}".`);
+  res.redirect("/my-listings");
 };
 
 // ---------- JSON API Controllers ----------
 
 exports.apiHealth = async (req, res) => {
-  const dbReadyState = mongoose.connection.readyState; // 1 = connected
+  const dbReadyState = mongoose.connection.readyState;
   const totalListings =
     dbReadyState === 1 ? await Listing.countDocuments({}) : null;
 
@@ -297,7 +324,7 @@ exports.apiShowListing = async (req, res) => {
   const { id } = req.params;
   assertValidObjectId(id);
 
-  const listing = await Listing.findById(id);
+  const listing = await Listing.findById(id).populate("owner", "name email role");
   if (!listing) {
     throw new ExpressError(404, "Listing not found");
   }
@@ -321,6 +348,11 @@ exports.apiListDestinations = async (req, res) => {
 exports.apiCreateListing = async (req, res) => {
   const raw = req.body.listing || req.body;
   const payload = sanitizeListingPayload(raw);
+  payload.owner = req.user._id;
+  if (!raw?.hostName && req.user?.name) {
+    payload.hostName = req.user.name;
+  }
+
   const created = await Listing.create(payload);
   res.status(201).json({
     ok: true,
@@ -330,13 +362,6 @@ exports.apiCreateListing = async (req, res) => {
 
 exports.apiUpdateListing = async (req, res) => {
   const { id } = req.params;
-  assertValidObjectId(id);
-
-  const existing = await Listing.findById(id);
-  if (!existing) {
-    throw new ExpressError(404, "Listing not found");
-  }
-
   const raw = req.body.listing || req.body;
   const payload = sanitizeListingPayload(raw);
   const updated = await Listing.findByIdAndUpdate(id, payload, {
@@ -352,8 +377,6 @@ exports.apiUpdateListing = async (req, res) => {
 
 exports.apiDeleteListing = async (req, res) => {
   const { id } = req.params;
-  assertValidObjectId(id);
-
   const deleted = await Listing.findByIdAndDelete(id);
   if (!deleted) {
     throw new ExpressError(404, "Listing not found");

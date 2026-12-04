@@ -1,0 +1,83 @@
+<% layout("/layouts/boilerplate") -%>
+<% pageTitle = "My Listed Properties"; %>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+  <div>
+    <div class="gs-eyebrow">Host Dashboard</div>
+    <h1 class="gs-page-title mb-1">My Listed Properties</h1>
+    <p class="text-muted mb-0">
+      Manage the <strong><%= myListings.length %></strong> <%= myListings.length === 1 ? 'property' : 'properties' %> registered to your account.
+    </p>
+  </div>
+  <a href="/listings/new" class="gs-btn gs-btn-primary gs-btn-sm">+ Add New Property</a>
+</div>
+
+<% if (myListings.length === 0) { %>
+  <div class="gs-detail-panel text-center py-5">
+    <h2 class="gs-detail-heading">No listed properties yet</h2>
+    <p class="text-muted mb-3">Publish your homestay, cottage, or farmstay so travelers can discover it through IntentOS.</p>
+    <a href="/listings/new" class="gs-btn gs-btn-primary">Create Your First Listing</a>
+  </div>
+<% } else { %>
+  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4 mb-5">
+    <% myListings.forEach(function(listing) { %>
+      <div class="col">
+        <article class="gs-stay-card">
+          <a href="/listings/<%= listing._id %>" class="gs-stay-media">
+            <img
+              src="<%= listing.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+              alt="<%= listing.title %>"
+              class="gs-stay-img"
+              onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+            >
+            <span class="gs-stay-type-pill"><%= listing.isAvailable !== false ? 'Available' : 'Unavailable' %></span>
+          </a>
+          <div class="gs-stay-body">
+            <div class="gs-stay-loc"><%= listing.location %><%= listing.state ? ', ' + listing.state : '' %></div>
+            <h2 class="gs-stay-title"><a href="/listings/<%= listing._id %>"><%= listing.title %></a></h2>
+            <div class="gs-price mb-3">&#8377;<%= listing.price.toLocaleString("en-IN") %> <span>/ night</span></div>
+
+            <div class="d-flex gap-2 mt-auto pt-2 border-top">
+              <a href="/listings/<%= listing._id %>/edit" class="gs-btn gs-btn-outline gs-btn-sm flex-fill">Edit</a>
+              <form method="POST" action="/listings/<%= listing._id %>?_method=DELETE" class="flex-fill" onsubmit="return confirm('Delete this listing permanently?');">
+                <button type="submit" class="gs-btn gs-btn-danger-outline gs-btn-sm w-100">Delete</button>
+              </form>
+            </div>
+          </div>
+        </article>
+      </div>
+    <% }); %>
+  </div>
+<% } %>
+
+<% if (incomingEnquiries.length > 0) { %>
+  <section class="gs-detail-panel">
+    <h2 class="gs-detail-heading">Recent Guest Enquiries on Your Properties</h2>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0 small">
+        <thead>
+          <tr>
+            <th>Ref</th>
+            <th>Property</th>
+            <th>Guest</th>
+            <th>Email</th>
+            <th>Guests</th>
+            <th>Dates</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% incomingEnquiries.forEach(function(enq) { %>
+            <tr>
+              <td><code><%= enq.referenceCode %></code></td>
+              <td><%= enq.listing ? enq.listing.title : 'Listing' %></td>
+              <td><%= enq.guestName %></td>
+              <td><%= enq.guestEmail %></td>
+              <td><%= enq.guests %></td>
+              <td><%= enq.checkIn || 'Flexible' %><%= enq.checkOut ? ' to ' + enq.checkOut : '' %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+<% } %>

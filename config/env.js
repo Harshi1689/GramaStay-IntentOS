@@ -40,4 +40,6 @@ module.exports = {
   PORT: Number(process.env.PORT) || 3000,
   MONGO_URL: process.env.MONGO_URL || "mongodb://127.0.0.1:27017/GramaStays",
   NODE_ENV: process.env.NODE_ENV || "development",
+  SESSION_SECRET:
+    process.env.SESSION_SECRET || "gramastay-intentos-dev-session-secret-2026",
 };

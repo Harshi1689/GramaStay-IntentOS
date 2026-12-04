@@ -1,4 +1,5 @@
 <% const pathNow = typeof currentPath !== 'undefined' ? currentPath : '/'; %>
+<% const userNow = typeof currentUser !== 'undefined' ? currentUser : null; %>
 <header class="gs-header sticky-top">
   <nav class="navbar navbar-expand-lg gs-navbar">
     <div class="gs-shell d-flex align-items-center justify-content-between w-100">
@@ -27,15 +28,39 @@
           <li class="nav-item">
             <a class="nav-link gs-nav-link <%= pathNow === '/listings' ? 'is-active' : '' %>" href="/listings">Explore Stays</a>
           </li>
-          <li class="nav-item">
-            <a class="nav-link gs-nav-link" href="/#destinations">Destinations</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link gs-nav-link" href="/#how-it-works">How IntentOS Works</a>
-          </li>
-          <li class="nav-item ms-lg-2 mt-2 mt-lg-0">
-            <a class="gs-btn gs-btn-outline gs-btn-sm <%= pathNow === '/listings/new' ? 'is-active-btn' : '' %>" href="/listings/new">List a Property</a>
-          </li>
+
+          <% if (userNow) { %>
+            <li class="nav-item">
+              <a class="nav-link gs-nav-link <%= pathNow === '/saved' ? 'is-active' : '' %>" href="/saved">
+                Saved (<span id="navSavedCount"><%= typeof savedIds !== 'undefined' ? savedIds.size : 0 %></span>)
+              </a>
+            </li>
+            <% if (userNow.role === 'owner' || userNow.role === 'admin') { %>
+              <li class="nav-item">
+                <a class="nav-link gs-nav-link <%= pathNow === '/my-listings' ? 'is-active' : '' %>" href="/my-listings">My Listings</a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link gs-nav-link <%= pathNow === '/listings/new' ? 'is-active' : '' %>" href="/listings/new">List Property</a>
+              </li>
+            <% } %>
+            <li class="nav-item ms-lg-2">
+              <a class="nav-link gs-nav-link <%= pathNow === '/profile' ? 'is-active' : '' %>" href="/profile">
+                <i class="fa-regular fa-user me-1"></i><%= userNow.name.split(' ')[0] %>
+              </a>
+            </li>
+            <li class="nav-item">
+              <form method="POST" action="/logout" class="d-inline">
+                <button type="submit" class="gs-btn gs-btn-outline gs-btn-sm">Sign Out</button>
+              </form>
+            </li>
+          <% } else { %>
+            <li class="nav-item">
+              <a class="nav-link gs-nav-link <%= pathNow === '/login' ? 'is-active' : '' %>" href="/login">Sign In</a>
+            </li>
+            <li class="nav-item ms-lg-1 mt-2 mt-lg-0">
+              <a class="gs-btn gs-btn-primary gs-btn-sm" href="/register">Create Account</a>
+            </li>
+          <% } %>
         </ul>
       </div>
     </div>

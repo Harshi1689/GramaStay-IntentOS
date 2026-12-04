@@ -440,6 +440,31 @@ body {
   border-radius: 4px;
 }
 
+.gs-save-pill {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(248, 247, 243, 0.94);
+  color: var(--ink-charcoal);
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.gs-save-pill:hover,
+.gs-save-pill.is-saved {
+  background-color: var(--brand-forest);
+  border-color: var(--brand-forest);
+  color: var(--surface-white);
+}
+
 .gs-stay-body {
   padding: 1rem 1.05rem 1.1rem;
   display: flex;

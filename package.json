@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node app.js",
     "seed": "node init/index.js",
-    "test": "node scripts/verify-step1.js && node scripts/verify-step2.js"
+    "test": "node scripts/verify-step1.js && node scripts/verify-step2.js && node scripts/verify-step3.js"
   },
   "keywords": [
     "gramastay",
@@ -20,9 +20,12 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "connect-mongo": "^6.0.0",
     "ejs": "^6.0.1",
     "ejs-mate": "^4.0.0",
     "express": "^5.2.1",
+    "express-session": "^1.19.0",
     "method-override": "^3.0.0",
     "mongoose": "^9.10.3"
   }
