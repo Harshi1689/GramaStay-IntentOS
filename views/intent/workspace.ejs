@@ -1,0 +1,128 @@
+<% layout("/layouts/boilerplate") -%>
+<% pageTitle = "Intent Workspace"; %>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+  <div>
+    <div class="gs-eyebrow">WebIntentOS Engine</div>
+    <h1 class="gs-page-title mb-1">Intent Workspace</h1>
+    <p class="text-muted mb-0">
+      Enter your accommodation objective in plain language. IntentOS extracts constraints, generates a validated workflow, executes real MongoDB operations, and verifies every result.
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="/compare" class="gs-btn gs-btn-outline gs-btn-sm">Comparison Workspace</a>
+    <a href="/history" class="gs-btn gs-btn-outline gs-btn-sm">Action History</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <form id="intentWorkspaceForm" class="gs-intent-box mb-4">
+      <label for="intentPromptInput" class="gs-intent-label">Natural-Language Goal</label>
+      <textarea
+        id="intentPromptInput"
+        name="prompt"
+        rows="2"
+        class="gs-intent-input w-100 mb-2"
+        placeholder="e.g. Find three homestays in Coorg for two people, under ₹2,000 per night, with Wi-Fi and parking. Compare them based on price and facilities."
+        required
+      ><%= typeof initialPrompt !== 'undefined' ? initialPrompt : '' %></textarea>
+
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex flex-wrap gap-2">
+          <button type="submit" id="executeIntentBtn" class="gs-btn gs-btn-primary">Execute Workflow</button>
+          <button type="button" id="previewPlanBtn" class="gs-btn gs-btn-outline">Preview Workflow Plan</button>
+        </div>
+        <span class="small text-muted" id="workspaceStatusText">Ready</span>
+      </div>
+
+      <div class="gs-prompt-chips mt-3">
+        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find three homestays in Coorg for two people, under ₹2,000 per night, with Wi-Fi and parking. Compare them based on price and facilities.">
+          Compare 3 Coorg homestays &le; ₹2,000 (Wi-Fi + parking)
+        </button>
+        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Compare three properties in Chikmagalur.">
+          Compare 3 in Chikmagalur
+        </button>
+        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Show properties under ₹1,500.">
+          Stays under ₹1,500
+        </button>
+        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find stays with Wi-Fi and parking.">
+          Wi-Fi &amp; parking stays
+        </button>
+        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Show my saved properties.">
+          My saved properties
+        </button>
+        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find why my listing is not appearing.">
+          Diagnose my listing
+        </button>
+        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Show my recent accommodation searches.">
+          Recent searches
+        </button>
+      </div>
+    </form>
+
+    <div id="intentOutputRoot">
+      <% if (!initialExecution) { %>
+        <div class="gs-detail-panel">
+          <h2 class="gs-detail-heading">How execution works here</h2>
+          <p class="small text-muted mb-0">
+            Submit any prompt above or click an example goal. You will see the classified intent, extracted constraints, step-by-step execution states (<code>Pending</code>, <code>Running</code>, <code>Completed</code>, <code>Failed</code>, <code>Requires clarification</code>), verification assertions, and an interface adapted to your goal.
+          </p>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <section class="gs-detail-panel">
+      <h2 class="gs-detail-heading">Suggested Actions</h2>
+      <div class="d-grid gap-2">
+        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm text-start justify-content-start js-ws-prompt" data-prompt="Find affordable homestays in Coorg.">
+          Find affordable homestays in Coorg
+        </button>
+        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm text-start justify-content-start js-ws-prompt" data-prompt="Help me create a new accommodation listing.">
+          Create a new accommodation listing
+        </button>
+        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm text-start justify-content-start js-ws-prompt" data-prompt="Find homestays in Atlantis under ₹2000">
+          Test error recovery (unknown destination)
+        </button>
+        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm text-start justify-content-start js-ws-prompt" data-prompt="Find homestays">
+          Test clarification prompt (underspecified)
+        </button>
+      </div>
+    </section>
+
+    <section class="gs-detail-panel">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="gs-detail-heading mb-0">Recent Executions</h2>
+        <a href="/history" class="small text-decoration-none" style="color: var(--brand-forest);">View all</a>
+      </div>
+      <div id="recentExecutionsList">
+        <% if (recentLogs && recentLogs.length > 0) { %>
+          <ul class="list-unstyled mb-0">
+            <% recentLogs.forEach(function(log) { %>
+              <li class="py-2 border-bottom small">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                  <span class="gs-tag"><%= log.intentType %></span>
+                  <span class="gs-status-badge gs-status-<%= log.status %>"><%= log.status %></span>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-link p-0 text-start text-dark text-decoration-none small js-ws-prompt"
+                  data-prompt="<%= log.rawPrompt %>"
+                >
+                  &ldquo;<%= log.rawPrompt %>&rdquo;
+                </button>
+              </li>
+            <% }); %>
+          </ul>
+        <% } else { %>
+          <p class="small text-muted mb-0">No workflow executions recorded yet in this session.</p>
+        <% } %>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script id="initialExecutionData" type="application/json"><%- JSON.stringify(initialExecution || null).replace(/</g, '\\u003c') %></script>
+<script src="/js/intent-workspace.js"></script>

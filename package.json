@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node app.js",
     "seed": "node init/index.js",
-    "test": "node scripts/verify-step1.js && node scripts/verify-step2.js && node scripts/verify-step3.js"
+    "test": "node scripts/verify-step1.js && node scripts/verify-step2.js && node scripts/verify-step3.js && node scripts/verify-step4-5.js"
   },
   "keywords": [
     "gramastay",

@@ -82,4 +82,47 @@
       }
     });
   });
+
+  // Multi-property compare selector on Explore Stays
+  const compareCheckboxes = document.querySelectorAll(".js-compare-select");
+  const compareBar = document.getElementById("compareSelectionBar");
+  const compareCount = document.getElementById("compareSelectedCount");
+  const compareLink = document.getElementById("compareLaunchLink");
+  const compareClearBtn = document.getElementById("compareClearBtn");
+
+  if (compareCheckboxes.length > 0 && compareBar && compareCount && compareLink) {
+    const syncCompareBar = () => {
+      const selected = Array.from(compareCheckboxes)
+        .filter((cb) => cb.checked)
+        .map((cb) => cb.value)
+        .slice(0, 4);
+
+      compareCount.textContent = String(selected.length);
+      if (selected.length > 0) {
+        compareBar.classList.remove("d-none");
+        compareLink.href = `/compare?ids=${encodeURIComponent(selected.join(","))}`;
+      } else {
+        compareBar.classList.add("d-none");
+      }
+    };
+
+    compareCheckboxes.forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const checked = Array.from(compareCheckboxes).filter((x) => x.checked);
+        if (checked.length > 4) {
+          cb.checked = false;
+        }
+        syncCompareBar();
+      });
+    });
+
+    if (compareClearBtn) {
+      compareClearBtn.addEventListener("click", () => {
+        compareCheckboxes.forEach((cb) => {
+          cb.checked = false;
+        });
+        syncCompareBar();
+      });
+    }
+  }
 })();

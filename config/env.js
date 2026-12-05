@@ -42,4 +42,7 @@ module.exports = {
   NODE_ENV: process.env.NODE_ENV || "development",
   SESSION_SECRET:
     process.env.SESSION_SECRET || "gramastay-intentos-dev-session-secret-2026",
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || "",
+  OPENAI_API_KEY: process.env.OPENAI_API_KEY || "",
+  LLM_MODEL: process.env.LLM_MODEL || "",
 };

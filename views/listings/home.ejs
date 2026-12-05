@@ -13,14 +13,14 @@
           Skip manual filter hunting. State your destination, guest count, nightly budget, and essential amenities in plain language to query verified village homestays directly.
         </p>
 
-        <form action="/listings" method="GET" class="gs-intent-box" id="heroIntentForm">
+        <form action="/intent" method="GET" class="gs-intent-box" id="heroIntentForm">
           <label for="heroIntentInput" class="gs-intent-label">
             Describe your stay goal
           </label>
           <div class="gs-intent-input-row">
             <input
               id="heroIntentInput"
-              name="intent"
+              name="q"
               type="text"
               class="gs-intent-input"
               placeholder="e.g. Find three homestays in Coorg for two people, under ₹2000 with Wi-Fi and parking"
@@ -28,7 +28,7 @@
               required
             >
             <button type="submit" class="gs-btn gs-btn-primary">
-              Run Intent
+              Execute Intent
             </button>
           </div>
 

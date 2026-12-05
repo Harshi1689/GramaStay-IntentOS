@@ -189,16 +189,27 @@
                 &#8377;<%= listing.price ? listing.price.toLocaleString("en-IN") : 0 %>
                 <span>/ night</span>
               </div>
-              <% if (listing.rating !== null && listing.rating !== undefined) { %>
-                <div class="gs-rating">
-                  <i class="fa-solid fa-star text-success me-1"></i><%= listing.rating.toFixed(1) %>
-                  <span class="text-muted fw-normal">(<%= listing.reviewCount || 0 %>)</span>
-                </div>
-              <% } %>
+              <div class="d-flex align-items-center gap-3">
+                <% if (listing.rating !== null && listing.rating !== undefined) { %>
+                  <div class="gs-rating">
+                    <i class="fa-solid fa-star text-success me-1"></i><%= listing.rating.toFixed(1) %>
+                  </div>
+                <% } %>
+                <label class="gs-compare-check-pill">
+                  <input type="checkbox" class="form-check-input mt-0 js-compare-select" value="<%= listing._id %>">
+                  <span>Compare</span>
+                </label>
+              </div>
             </div>
           </div>
         </article>
       </div>
     <% } %>
+  </div>
+
+  <div id="compareSelectionBar" class="gs-compare-bar d-none">
+    <span class="small"><strong id="compareSelectedCount">0</strong> selected for comparison (max 4)</span>
+    <a id="compareLaunchLink" href="/compare" class="gs-btn gs-btn-primary gs-btn-sm">Compare Now</a>
+    <button type="button" id="compareClearBtn" class="btn btn-link btn-sm text-light text-decoration-none p-0">Clear</button>
   </div>
 <% } %>

@@ -11,11 +11,14 @@ const ExpressError = require("./utils/ExpressError");
 const wrapasync = require("./utils/wrapasync");
 const { attachCurrentUser } = require("./middleware/auth");
 const listingController = require("./controllers/listingController");
+const compareController = require("./controllers/compareController");
 const listingRoutes = require("./routes/listingRoutes");
 const authRoutes = require("./routes/authRoutes");
+const intentRoutes = require("./routes/intentRoutes");
 const apiListingRoutes = require("./routes/apiListingRoutes");
 const apiAuthRoutes = require("./routes/apiAuthRoutes");
 const apiSavedRoutes = require("./routes/apiSavedRoutes");
+const apiIntentRoutes = require("./routes/apiIntentRoutes");
 
 const app = express();
 
@@ -55,13 +58,16 @@ app.use((req, res, next) => {
 app.use(attachCurrentUser);
 
 app.get("/", wrapasync(listingController.renderHome));
+app.get("/compare", wrapasync(compareController.renderCompare));
 app.get("/privacy", (req, res) => res.render("pages/privacy.ejs"));
 app.get("/terms", (req, res) => res.render("pages/terms.ejs"));
 
 app.use("/", authRoutes);
+app.use("/", intentRoutes);
 app.use("/listings", listingRoutes);
 app.use("/api/auth", apiAuthRoutes);
 app.use("/api/saved", apiSavedRoutes);
+app.use("/api/intent", apiIntentRoutes);
 app.use("/api", apiListingRoutes);
 
 app.use((req, res, next) => {

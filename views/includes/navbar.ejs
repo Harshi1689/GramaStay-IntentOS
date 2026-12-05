@@ -26,7 +26,16 @@
             <a class="nav-link gs-nav-link <%= pathNow === '/' ? 'is-active' : '' %>" href="/">Home</a>
           </li>
           <li class="nav-item">
+            <a class="nav-link gs-nav-link <%= pathNow === '/intent' ? 'is-active' : '' %>" href="/intent">Intent Workspace</a>
+          </li>
+          <li class="nav-item">
             <a class="nav-link gs-nav-link <%= pathNow === '/listings' ? 'is-active' : '' %>" href="/listings">Explore Stays</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link gs-nav-link <%= pathNow === '/compare' ? 'is-active' : '' %>" href="/compare">Compare</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link gs-nav-link <%= pathNow === '/history' ? 'is-active' : '' %>" href="/history">History</a>
           </li>
 
           <% if (userNow) { %>
@@ -39,11 +48,8 @@
               <li class="nav-item">
                 <a class="nav-link gs-nav-link <%= pathNow === '/my-listings' ? 'is-active' : '' %>" href="/my-listings">My Listings</a>
               </li>
-              <li class="nav-item">
-                <a class="nav-link gs-nav-link <%= pathNow === '/listings/new' ? 'is-active' : '' %>" href="/listings/new">List Property</a>
-              </li>
             <% } %>
-            <li class="nav-item ms-lg-2">
+            <li class="nav-item ms-lg-1">
               <a class="nav-link gs-nav-link <%= pathNow === '/profile' ? 'is-active' : '' %>" href="/profile">
                 <i class="fa-regular fa-user me-1"></i><%= userNow.name.split(' ')[0] %>
               </a>
@@ -54,10 +60,10 @@
               </form>
             </li>
           <% } else { %>
-            <li class="nav-item">
+            <li class="nav-item ms-lg-1">
               <a class="nav-link gs-nav-link <%= pathNow === '/login' ? 'is-active' : '' %>" href="/login">Sign In</a>
             </li>
-            <li class="nav-item ms-lg-1 mt-2 mt-lg-0">
+            <li class="nav-item mt-2 mt-lg-0">
               <a class="gs-btn gs-btn-primary gs-btn-sm" href="/register">Create Account</a>
             </li>
           <% } %>

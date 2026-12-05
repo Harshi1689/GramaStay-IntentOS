@@ -820,6 +820,162 @@ body {
   color: var(--ink-muted);
 }
 
+/* IntentOS Workspace & Workflow Visualization */
+.gs-workflow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.gs-wf-step {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  background-color: var(--bg-ivory);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+
+.gs-wf-step.is-running {
+  border-color: var(--brand-forest);
+  background-color: var(--surface-white);
+}
+
+.gs-wf-step.is-failed {
+  border-color: #D8B8B8;
+  background-color: #FDF7F7;
+}
+
+.gs-wf-step.is-requires_clarification {
+  border-color: #DFC99B;
+  background-color: #FCF9F2;
+}
+
+.gs-status-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.2rem 0.55rem;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.gs-status-pending {
+  background-color: var(--bg-stone);
+  color: var(--ink-muted);
+}
+
+.gs-status-running {
+  background-color: #E2ECE7;
+  color: var(--brand-forest);
+}
+
+.gs-status-completed,
+.gs-status-verified {
+  background-color: #E2ECE7;
+  color: var(--brand-forest);
+}
+
+.gs-status-partial,
+.gs-status-partial_match,
+.gs-status-requires_clarification {
+  background-color: #F6EBD8;
+  color: #7A5416;
+}
+
+.gs-status-failed,
+.gs-status-empty {
+  background-color: #F5E1E1;
+  color: #8A2C2C;
+}
+
+/* Comparison Table */
+.gs-compare-table-wrap {
+  background-color: var(--surface-white);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+}
+
+.gs-compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.gs-compare-table th,
+.gs-compare-table td {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border-hairline);
+  border-right: 1px solid var(--border-hairline);
+  vertical-align: top;
+}
+
+.gs-compare-table th:last-child,
+.gs-compare-table td:last-child {
+  border-right: none;
+}
+
+.gs-compare-table thead th {
+  background-color: var(--bg-ivory);
+  min-width: 210px;
+}
+
+.gs-compare-table tbody th {
+  width: 180px;
+  min-width: 150px;
+  background-color: var(--bg-ivory);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gs-compare-thumb {
+  width: 100%;
+  height: 130px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  margin-bottom: 0.6rem;
+}
+
+.gs-highlight-cell {
+  background-color: rgba(36, 74, 59, 0.06);
+  font-weight: 600;
+}
+
+.gs-compare-bar {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1030;
+  background-color: var(--ink-charcoal);
+  color: var(--surface-white);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 1.2rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+}
+
+.gs-compare-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
 @media (max-width: 767.98px) {
   .gs-hero {
     padding: 2.25rem 0 2.75rem;

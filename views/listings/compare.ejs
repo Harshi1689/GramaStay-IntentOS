@@ -1,0 +1,173 @@
+<% layout("/layouts/boilerplate") -%>
+<% pageTitle = "Compare Properties"; %>
+<% const items = comparison?.listings || []; %>
+<% const hl = comparison?.highlights || {}; %>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+  <div>
+    <div class="gs-eyebrow">Decision Workspace</div>
+    <h1 class="gs-page-title mb-1">Compare Accommodations</h1>
+    <p class="text-muted mb-0">
+      Evaluate up to 4 stays side-by-side on nightly rate, location, capacity, verified ratings, and facilities.
+    </p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="/intent" class="gs-btn gs-btn-outline gs-btn-sm">Ask IntentOS to Compare</a>
+    <a href="/listings" class="gs-btn gs-btn-outline gs-btn-sm">Browse Stays</a>
+  </div>
+</div>
+
+<form method="GET" action="/compare" class="gs-filter-panel">
+  <label class="form-label mb-2">Select up to 4 properties to compare:</label>
+  <div class="row g-2 align-items-end">
+    <% for (let slot = 0; slot < 3; slot++) { %>
+      <div class="col-md-4">
+        <select name="ids" class="form-select form-select-sm">
+          <option value="">-- Choose property <%= slot + 1 %> --</option>
+          <% availableListings.forEach(function(opt) { %>
+            <option value="<%= opt._id %>" <%= selectedIds[slot] === String(opt._id) ? 'selected' : '' %>>
+              <%= opt.location %> &middot; <%= opt.title %> (&#8377;<%= opt.price.toLocaleString("en-IN") %>)
+            </option>
+          <% }); %>
+        </select>
+      </div>
+    <% } %>
+  </div>
+  <div class="d-flex gap-2 mt-3">
+    <button type="submit" class="gs-btn gs-btn-primary gs-btn-sm">Compare Selected</button>
+    <a href="/compare" class="gs-btn gs-btn-outline gs-btn-sm">Clear</a>
+  </div>
+</form>
+
+<% if (items.length === 0) { %>
+  <div class="gs-detail-panel text-center py-5">
+    <h2 class="gs-detail-heading">No properties selected yet</h2>
+    <p class="text-muted mb-3">
+      Pick 2 or 3 stays above, select stays from <a href="/listings">Explore Stays</a>, or ask IntentOS directly.
+    </p>
+    <a href="/intent?q=<%= encodeURIComponent('Find three homestays in Coorg for two people, under ₹2,000 per night, with Wi-Fi and parking. Compare them based on price and facilities.') %>" class="gs-btn gs-btn-primary">
+      Compare 3 Coorg Homestays via IntentOS
+    </a>
+  </div>
+<% } else { %>
+  <% if (comparison.differences && comparison.differences.length > 0) { %>
+    <section class="gs-intent-banner mb-4">
+      <div class="fw-semibold mb-1">Key Observed Differences</div>
+      <ul class="mb-0 ps-3">
+        <% comparison.differences.forEach(function(diff) { %>
+          <li><%= diff %></li>
+        <% }); %>
+      </ul>
+    </section>
+  <% } %>
+
+  <div class="gs-compare-table-wrap">
+    <table class="gs-compare-table">
+      <thead>
+        <tr>
+          <th scope="col">Criteria</th>
+          <% items.forEach(function(l) { %>
+            <th scope="col">
+              <img
+                src="<%= l.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+                alt="<%= l.title %>"
+                class="gs-compare-thumb"
+                onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+              >
+              <a href="/listings/<%= l._id %>" class="text-dark text-decoration-none d-block"><%= l.title %></a>
+              <div class="small fw-normal text-muted"><%= l.location %><%= l.state ? ', ' + l.state : '' %></div>
+            </th>
+          <% }); %>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>Nightly Rate</th>
+          <% items.forEach(function(l) { %>
+            <td class="<%= String(l._id) === hl.lowestPriceId ? 'gs-highlight-cell' : '' %>">
+              &#8377;<%= l.price.toLocaleString("en-IN") %> / night
+              <% if (String(l._id) === hl.lowestPriceId && items.length > 1) { %>
+                <div class="small text-success">Lowest rate</div>
+              <% } %>
+            </td>
+          <% }); %>
+        </tr>
+        <tr>
+          <th>Location</th>
+          <% items.forEach(function(l) { %>
+            <td><%= l.location %><%= l.state ? ', ' + l.state : '' %>, <%= l.country %></td>
+          <% }); %>
+        </tr>
+        <tr>
+          <th>Property Type</th>
+          <% items.forEach(function(l) { %>
+            <td class="text-capitalize"><%= l.propertyType || 'homestay' %></td>
+          <% }); %>
+        </tr>
+        <tr>
+          <th>Guest Capacity</th>
+          <% items.forEach(function(l) { %>
+            <td class="<%= String(l._id) === hl.highestCapacityId && items.length > 1 ? 'gs-highlight-cell' : '' %>">
+              Up to <%= l.maxGuests || 2 %> guests (<%= l.bedrooms || 1 %> <%= (l.bedrooms || 1) === 1 ? 'bedroom' : 'bedrooms' %>)
+            </td>
+          <% }); %>
+        </tr>
+        <tr>
+          <th>Verified Rating</th>
+          <% items.forEach(function(l) { %>
+            <% if (l.rating !== null && l.rating !== undefined) { %>
+              <td class="<%= String(l._id) === hl.highestRatedId && items.length > 1 ? 'gs-highlight-cell' : '' %>">
+                <i class="fa-solid fa-star text-success me-1"></i><%= l.rating.toFixed(1) %> / 5
+                <span class="text-muted small">(<%= l.reviewCount || 0 %> reviews)</span>
+              </td>
+            <% } else { %>
+              <td class="text-muted">No ratings yet</td>
+            <% } %>
+          <% }); %>
+        </tr>
+        <tr>
+          <th>Host</th>
+          <% items.forEach(function(l) { %>
+            <td><%= l.hostName || 'Local GramaStay Host' %></td>
+          <% }); %>
+        </tr>
+        <tr>
+          <th>Availability</th>
+          <% items.forEach(function(l) { %>
+            <td><%= l.isAvailable !== false ? 'Available' : 'Unavailable' %></td>
+          <% }); %>
+        </tr>
+        <% comparison.allAmenities.forEach(function(am) { %>
+          <tr>
+            <th class="text-capitalize"><%= am.replace(/-/g, ' ') %></th>
+            <% items.forEach(function(l) { %>
+              <td>
+                <% if ((l.amenities || []).includes(am)) { %>
+                  <span class="text-success fw-semibold"><i class="fa-solid fa-check me-1"></i>Included</span>
+                <% } else { %>
+                  <span class="text-muted">&mdash;</span>
+                <% } %>
+              </td>
+            <% }); %>
+          </tr>
+        <% }); %>
+        <tr>
+          <th>House Rules</th>
+          <% items.forEach(function(l) { %>
+            <td class="small text-muted">
+              <%= Array.isArray(l.houseRules) && l.houseRules.length ? l.houseRules.join(' · ') : 'Standard house rules apply' %>
+            </td>
+          <% }); %>
+        </tr>
+        <tr>
+          <th>Action</th>
+          <% items.forEach(function(l) { %>
+            <td>
+              <a href="/listings/<%= l._id %>" class="gs-btn gs-btn-primary gs-btn-sm">View &amp; Enquire</a>
+            </td>
+          <% }); %>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+<% } %>
