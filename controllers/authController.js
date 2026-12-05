@@ -1,6 +1,7 @@
 const User = require("../models/user");
 const Listing = require("../models/listing");
 const Enquiry = require("../models/enquiry");
+const Booking = require("../models/booking");
 const ExpressError = require("../utils/ExpressError");
 const { setFlash } = require("../middleware/auth");
 
@@ -110,10 +111,15 @@ exports.logout = (req, res) => {
 };
 
 exports.renderProfile = async (req, res) => {
-  const [userDoc, myListings, myEnquiries] = await Promise.all([
+  const [userDoc, myListings, myEnquiries, myBookings] = await Promise.all([
     User.findById(req.user._id).populate("savedListings").lean(),
     Listing.find({ owner: req.user._id }).sort({ createdAt: -1 }).lean(),
     Enquiry.find({ user: req.user._id })
+      .populate("listing", "title location price")
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .lean(),
+    Booking.find({ user: req.user._id })
       .populate("listing", "title location price")
       .sort({ createdAt: -1 })
       .limit(10)
@@ -124,6 +130,7 @@ exports.renderProfile = async (req, res) => {
     profileUser: userDoc,
     myListings,
     myEnquiries,
+    myBookings,
   });
 };
 

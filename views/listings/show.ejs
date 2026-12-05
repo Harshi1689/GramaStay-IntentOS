@@ -1,5 +1,5 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = listings.title; %>
+<% block("pageTitle").replace(listings.title); %>
 <%
   const AMENITY_META = {
     wifi: { label: "High-speed Wi-Fi", icon: "fa-wifi" },
@@ -27,35 +27,35 @@
   <a href="/listings?location=<%= encodeURIComponent(listings.location) %>"><%= listings.location %></a>
 </nav>
 
-<div class="mb-4">
-  <div class="gs-eyebrow">
-    <%= (listings.propertyType || 'homestay').toUpperCase() %> &middot; <%= listings.location %><%= listings.state ? ', ' + listings.state : '' %>, <%= listings.country %>
-  </div>
-  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-2">
-    <h1 class="gs-page-title mb-0"><%= listings.title %></h1>
-    <div class="d-flex align-items-center gap-3">
-      <% if (listings.rating !== null && listings.rating !== undefined) { %>
-        <div class="gs-rating">
-          <i class="fa-solid fa-star text-success me-1"></i>
-          <%= listings.rating.toFixed(1) %>
-          <span class="text-muted fw-normal">(<%= listings.reviewCount || 0 %> verified reviews)</span>
-        </div>
-      <% } %>
-      <% const isSavedNow = typeof savedIds !== 'undefined' && savedIds.has(String(listings._id)); %>
-      <% if (typeof currentUser !== 'undefined' && currentUser) { %>
-        <form method="POST" action="/saved/<%= listings._id %>/toggle" class="d-inline">
-          <button type="submit" class="gs-btn gs-btn-outline gs-btn-sm">
-            <i class="<%= isSavedNow ? 'fa-solid' : 'fa-regular' %> fa-bookmark"></i>
-            <span><%= isSavedNow ? 'Saved' : 'Save Stay' %></span>
-          </button>
-        </form>
-      <% } else { %>
-        <a href="/login" class="gs-btn gs-btn-outline gs-btn-sm">
-          <i class="fa-regular fa-bookmark"></i>
-          <span>Sign in to Save</span>
-        </a>
-      <% } %>
+<div class="gs-page-header">
+  <div>
+    <div class="gs-eyebrow">
+      <%= (listings.propertyType || 'homestay').toUpperCase() %> &middot; <%= listings.location %><%= listings.state ? ', ' + listings.state : '' %>, <%= listings.country %>
     </div>
+    <h1 class="gs-page-title mb-0"><%= listings.title %></h1>
+  </div>
+  <div class="gs-page-header-actions">
+    <% if (listings.rating !== null && listings.rating !== undefined) { %>
+      <div class="gs-rating">
+        <i class="fa-solid fa-star text-success me-1"></i>
+        <%= listings.rating.toFixed(1) %>
+        <span class="text-muted fw-normal">(<%= listings.reviewCount || 0 %> verified reviews)</span>
+      </div>
+    <% } %>
+    <% const isSavedNow = typeof savedIds !== 'undefined' && savedIds.has(String(listings._id)); %>
+    <% if (typeof currentUser !== 'undefined' && currentUser) { %>
+      <form method="POST" action="/saved/<%= listings._id %>/toggle" class="d-inline">
+        <button type="submit" class="gs-btn gs-btn-outline gs-btn-sm">
+          <i class="<%= isSavedNow ? 'fa-solid' : 'fa-regular' %> fa-bookmark"></i>
+          <span><%= isSavedNow ? 'Saved' : 'Save Stay' %></span>
+        </button>
+      </form>
+    <% } else { %>
+      <a href="/login" class="gs-btn gs-btn-outline gs-btn-sm">
+        <i class="fa-regular fa-bookmark"></i>
+        <span>Sign in to Save</span>
+      </a>
+    <% } %>
   </div>
 </div>
 
@@ -89,7 +89,7 @@
 
     <section class="gs-detail-panel">
       <h2 class="gs-detail-heading">About this accommodation</h2>
-      <p class="mb-0 text-muted"><%= listings.description %></p>
+      <p class="mb-0 text-muted gs-readable-copy"><%= listings.description %></p>
     </section>
 
     <section class="gs-detail-panel">

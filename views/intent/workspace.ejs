@@ -1,15 +1,15 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = "Intent Workspace"; %>
+<% block("pageTitle").replace("Intent Workspace"); %>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+<div class="gs-page-header">
   <div>
     <div class="gs-eyebrow">WebIntentOS Engine</div>
     <h1 class="gs-page-title mb-1">Intent Workspace</h1>
-    <p class="text-muted mb-0">
-      Enter your accommodation objective in plain language. IntentOS extracts constraints, generates a validated workflow, executes real MongoDB operations, and verifies every result.
+    <p class="gs-lead mb-0">
+      Express single or multi-step accommodation objectives in natural language. IntentOS decomposes dependencies, executes verified operations against MongoDB, and adapts the interface to the outcome.
     </p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="gs-page-header-actions">
     <a href="/compare" class="gs-btn gs-btn-outline gs-btn-sm">Comparison Workspace</a>
     <a href="/history" class="gs-btn gs-btn-outline gs-btn-sm">Action History</a>
   </div>
@@ -18,25 +18,42 @@
 <div class="row g-4">
   <div class="col-lg-8">
     <form id="intentWorkspaceForm" class="gs-intent-box mb-4">
-      <label for="intentPromptInput" class="gs-intent-label">Natural-Language Goal</label>
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label for="intentPromptInput" class="gs-intent-label mb-0">Natural-Language Objective</label>
+        <div class="d-flex align-items-center gap-2">
+          <span id="contextIndicator" class="gs-tag <%= typeof hasContext !== 'undefined' && hasContext ? '' : 'd-none' %>">
+            Context active
+          </span>
+          <button type="button" id="clearContextBtn" class="btn btn-link btn-sm p-0 text-muted text-decoration-none <%= typeof hasContext !== 'undefined' && hasContext ? '' : 'd-none' %>">
+            Reset context
+          </button>
+        </div>
+      </div>
+
       <textarea
         id="intentPromptInput"
         name="prompt"
-        rows="2"
+        rows="3"
         class="gs-intent-input w-100 mb-2"
-        placeholder="e.g. Find three homestays in Coorg for two people, under ₹2,000 per night, with Wi-Fi and parking. Compare them based on price and facilities."
+        placeholder="e.g. Find five homestays in Coorg under ₹3,000, compare the three cheapest based on price and ratings, save the cheapest one and show its details."
         required
       ><%= typeof initialPrompt !== 'undefined' ? initialPrompt : '' %></textarea>
 
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex flex-wrap gap-2">
           <button type="submit" id="executeIntentBtn" class="gs-btn gs-btn-primary">Execute Workflow</button>
-          <button type="button" id="previewPlanBtn" class="gs-btn gs-btn-outline">Preview Workflow Plan</button>
+          <button type="button" id="previewPlanBtn" class="gs-btn gs-btn-outline">Preview Action Plan</button>
         </div>
         <span class="small text-muted" id="workspaceStatusText">Ready</span>
       </div>
 
       <div class="gs-prompt-chips mt-3">
+        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find three homestays in Coorg for two people, under ₹2,000 per night, with Wi-Fi and parking. Compare them based on price and facilities. Save the selected homestay, check in today, check out tomorrow, and book it.">
+          Coorg 3 stays &le; ₹2,000 &middot; compare &middot; save &amp; book (today &rarr; tomorrow)
+        </button>
+        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find five homestays in Coorg under ₹3,000, compare the three cheapest based on price and ratings, save the cheapest one and show its details.">
+          Multi-step: Find, rank, compare 3, save cheapest &amp; show details
+        </button>
         <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find three homestays in Coorg for two people, under ₹2,000 per night, with Wi-Fi and parking. Compare them based on price and facilities.">
           Compare 3 Coorg homestays &le; ₹2,000 (Wi-Fi + parking)
         </button>
@@ -46,17 +63,11 @@
         <button type="button" class="gs-chip js-ws-prompt" data-prompt="Show properties under ₹1,500.">
           Stays under ₹1,500
         </button>
-        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find stays with Wi-Fi and parking.">
-          Wi-Fi &amp; parking stays
-        </button>
         <button type="button" class="gs-chip js-ws-prompt" data-prompt="Show my saved properties.">
           My saved properties
         </button>
         <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find why my listing is not appearing.">
           Diagnose my listing
-        </button>
-        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Show my recent accommodation searches.">
-          Recent searches
         </button>
       </div>
     </form>
@@ -64,9 +75,9 @@
     <div id="intentOutputRoot">
       <% if (!initialExecution) { %>
         <div class="gs-detail-panel">
-          <h2 class="gs-detail-heading">How execution works here</h2>
+          <h2 class="gs-detail-heading">Autonomous Multi-Action Execution</h2>
           <p class="small text-muted mb-0">
-            Submit any prompt above or click an example goal. You will see the classified intent, extracted constraints, step-by-step execution states (<code>Pending</code>, <code>Running</code>, <code>Completed</code>, <code>Failed</code>, <code>Requires clarification</code>), verification assertions, and an interface adapted to your goal.
+            Submit any simple or compound objective above. IntentOS parses your goal into an ordered action dependency graph (<code>SEARCH_LISTINGS</code> &rarr; <code>RANK_LISTINGS</code> &rarr; <code>COMPARE_PROPERTIES</code> &rarr; <code>SAVE_PROPERTY</code> &rarr; <code>VIEW_PROPERTY</code>), verifies backend permissions per step, confirms real database changes, and adapts the workspace to show all resulting outputs.
           </p>
         </div>
       <% } %>
@@ -75,19 +86,22 @@
 
   <div class="col-lg-4">
     <section class="gs-detail-panel">
-      <h2 class="gs-detail-heading">Suggested Actions</h2>
+      <h2 class="gs-detail-heading">Suggested &amp; Follow-up Actions</h2>
       <div class="d-grid gap-2">
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm text-start justify-content-start js-ws-prompt" data-prompt="Find affordable homestays in Coorg.">
-          Find affordable homestays in Coorg
+        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Compare the two cheapest ones from that list">
+          Follow-up: Compare the two cheapest
         </button>
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm text-start justify-content-start js-ws-prompt" data-prompt="Help me create a new accommodation listing.">
+        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Save the cheapest one and show its details">
+          Follow-up: Save cheapest &amp; open details
+        </button>
+        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Help me create a new accommodation listing.">
           Create a new accommodation listing
         </button>
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm text-start justify-content-start js-ws-prompt" data-prompt="Find homestays in Atlantis under ₹2000">
-          Test error recovery (unknown destination)
+        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Find homestays in Atlantis under ₹2000">
+          Test recovery (unknown destination)
         </button>
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm text-start justify-content-start js-ws-prompt" data-prompt="Find homestays">
-          Test clarification prompt (underspecified)
+        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Find stays">
+          Test clarification (underspecified)
         </button>
       </div>
     </section>
@@ -108,7 +122,7 @@
                 </div>
                 <button
                   type="button"
-                  class="btn btn-link p-0 text-start text-dark text-decoration-none small js-ws-prompt"
+                  class="gs-prompt-link-btn js-ws-prompt"
                   data-prompt="<%= log.rawPrompt %>"
                 >
                   &ldquo;<%= log.rawPrompt %>&rdquo;

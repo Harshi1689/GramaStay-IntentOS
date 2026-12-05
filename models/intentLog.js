@@ -4,10 +4,15 @@ const Schema = mongoose.Schema;
 const INTENT_TYPES = [
   "SEARCH_LISTINGS",
   "FILTER_LISTINGS",
+  "RANK_LISTINGS",
+  "CHECK_AVAILABILITY",
   "COMPARE_PROPERTIES",
   "VIEW_PROPERTY",
   "SAVE_PROPERTY",
+  "UNSAVE_PROPERTY",
   "VIEW_SAVED_PROPERTIES",
+  "SHOW_BOOKING_SUMMARY",
+  "BOOK_STAY",
   "CREATE_LISTING",
   "UPDATE_LISTING",
   "DELETE_LISTING",
@@ -17,14 +22,33 @@ const INTENT_TYPES = [
   "UNKNOWN_INTENT",
 ];
 
+const plannedActionSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    action: { type: String, enum: INTENT_TYPES, required: true },
+    parameters: { type: Schema.Types.Mixed, default: {} },
+    dependsOn: { type: [String], default: [] },
+  },
+  { _id: false }
+);
+
 const workflowStepSchema = new Schema(
   {
     stepId: { type: String, required: true },
     title: { type: String, required: true },
     operation: { type: String, required: true },
+    dependsOn: { type: [String], default: [] },
+    parameters: { type: Schema.Types.Mixed, default: {} },
     status: {
       type: String,
-      enum: ["pending", "running", "completed", "failed", "requires_clarification"],
+      enum: [
+        "pending",
+        "running",
+        "completed",
+        "failed",
+        "requires_clarification",
+        "unavailable",
+      ],
       default: "pending",
     },
     detail: { type: String, default: "" },
@@ -67,10 +91,19 @@ const intentLogSchema = new Schema(
       required: true,
       trim: true,
     },
+    objective: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     parserSource: {
       type: String,
-      enum: ["llm", "deterministic", "deterministic_fallback"],
+      enum: ["gemini", "openai", "llm", "deterministic", "deterministic_fallback"],
       default: "deterministic",
+    },
+    llmInfo: {
+      type: Schema.Types.Mixed,
+      default: null,
     },
     intentType: {
       type: String,
@@ -86,6 +119,10 @@ const intentLogSchema = new Schema(
     extractedParams: {
       type: Schema.Types.Mixed,
       default: {},
+    },
+    actions: {
+      type: [plannedActionSchema],
+      default: [],
     },
     workflowSteps: {
       type: [workflowStepSchema],

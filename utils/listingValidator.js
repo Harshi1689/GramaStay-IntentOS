@@ -1,5 +1,6 @@
 const ExpressError = require("./ExpressError");
 const { PROPERTY_TYPES, KNOWN_AMENITIES } = require("../models/listing");
+const { isValidISODate } = require("./dateUtils");
 
 const AMENITY_SYNONYMS = {
   "wi-fi": "wifi",
@@ -122,6 +123,27 @@ function sanitizeListingPayload(rawPayload) {
       ? Number(rawPayload.bedrooms)
       : 1;
 
+  const availableFrom = rawPayload.availableFrom
+    ? String(rawPayload.availableFrom).trim()
+    : rawPayload.checkIn
+    ? String(rawPayload.checkIn).trim()
+    : "";
+  const availableTo = rawPayload.availableTo
+    ? String(rawPayload.availableTo).trim()
+    : rawPayload.checkOut
+    ? String(rawPayload.checkOut).trim()
+    : "";
+
+  if (availableFrom && !isValidISODate(availableFrom)) {
+    throw new ExpressError(400, "Check-in availability date must use YYYY-MM-DD format");
+  }
+  if (availableTo && !isValidISODate(availableTo)) {
+    throw new ExpressError(400, "Check-out availability date must use YYYY-MM-DD format");
+  }
+  if (availableFrom && availableTo && availableTo <= availableFrom) {
+    throw new ExpressError(400, "Check-out date must be strictly after check-in date");
+  }
+
   const sanitized = {
     title,
     description,
@@ -136,6 +158,8 @@ function sanitizeListingPayload(rawPayload) {
     hostName: rawPayload.hostName
       ? String(rawPayload.hostName).trim()
       : "Local GramaStay Host",
+    availableFrom,
+    availableTo,
     isAvailable:
       rawPayload.isAvailable === "false" || rawPayload.isAvailable === false
         ? false

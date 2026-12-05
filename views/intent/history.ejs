@@ -1,15 +1,17 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = "Action History"; %>
+<% block("pageTitle").replace("Action History"); %>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+<div class="gs-page-header">
   <div>
     <div class="gs-eyebrow">Audit Log</div>
     <h1 class="gs-page-title mb-1">Execution &amp; Action History</h1>
-    <p class="text-muted mb-0">
-      Every IntentOS workflow execution is logged with extracted parameters, planned steps, verification checks, and errors.
+    <p class="gs-lead mb-0">
+      Every IntentOS execution is audited with its parsed objective, parser source, action dependency graph, verification checks, and errors.
     </p>
   </div>
-  <a href="/intent" class="gs-btn gs-btn-primary gs-btn-sm">Open Intent Workspace</a>
+  <div class="gs-page-header-actions">
+    <a href="/intent" class="gs-btn gs-btn-primary gs-btn-sm">Open Intent Workspace</a>
+  </div>
 </div>
 
 <% if (!logs || logs.length === 0) { %>
@@ -20,17 +22,22 @@
   </div>
 <% } else { %>
   <div class="d-flex flex-column gap-3">
-    <% logs.forEach(function(log, idx) { %>
+    <% logs.forEach(function(log) { %>
       <article class="gs-detail-panel mb-0">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-2 pb-3 mb-3 border-bottom">
           <div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
               <span class="gs-tag fw-bold"><%= log.intentType %></span>
               <span class="gs-status-badge gs-status-<%= log.status %>"><%= log.status %></span>
-              <span class="small text-muted">Parser: <%= log.parserSource || 'deterministic' %></span>
+              <span class="small text-muted">
+                Parser: <%= log.parserSource || 'deterministic' %><%= log.llmInfo?.model && log.parserSource === 'gemini' ? ' (' + log.llmInfo.model + ')' : '' %>
+              </span>
               <span class="small text-muted">&middot; <%= new Date(log.createdAt).toLocaleString("en-IN") %></span>
             </div>
-            <h2 class="gs-detail-heading mb-0">&ldquo;<%= log.rawPrompt %>&rdquo;</h2>
+            <h2 class="gs-detail-heading mb-1">&ldquo;<%= log.rawPrompt %>&rdquo;</h2>
+            <% if (log.objective) { %>
+              <div class="small text-muted"><strong>Objective:</strong> <%= log.objective %></div>
+            <% } %>
           </div>
           <a href="/intent?q=<%= encodeURIComponent(log.rawPrompt) %>" class="gs-btn gs-btn-outline gs-btn-sm text-nowrap">
             Re-run Request
@@ -39,8 +46,8 @@
 
         <div class="row g-3 small">
           <div class="col-md-6">
-            <div class="fw-semibold text-muted text-uppercase mb-1" style="font-size: 0.72rem;">Extracted Parameters</div>
-            <pre class="bg-light border rounded p-2 mb-0" style="font-size: 0.78rem;"><%= JSON.stringify(log.extractedParams || {}, null, 2) %></pre>
+            <div class="fw-semibold text-muted text-uppercase mb-1" style="font-size: 0.72rem;">Planned Action Graph &amp; Parameters</div>
+            <pre class="gs-pre-box"><%= JSON.stringify(log.actions && log.actions.length ? log.actions : (log.extractedParams || {}), null, 2) %></pre>
           </div>
           <div class="col-md-6">
             <div class="fw-semibold text-muted text-uppercase mb-1" style="font-size: 0.72rem;">Outcome &amp; Verification</div>
@@ -75,13 +82,18 @@
           <div class="mt-2 gs-workflow-list">
             <% (log.workflowSteps || []).forEach(function(step, sIdx) { %>
               <div class="gs-wf-step is-<%= step.status %>">
-                <div>
-                  <div class="small fw-semibold"><%= sIdx + 1 %>. <%= step.title %></div>
+                <div class="gs-wf-step-main">
+                  <div class="small fw-semibold"><%= sIdx + 1 %>. [<%= step.operation %>] <%= step.title %></div>
+                  <% if (step.dependsOn && step.dependsOn.length) { %>
+                    <div class="small text-muted">dependsOn: <code><%= step.dependsOn.join(', ') %></code></div>
+                  <% } %>
                   <% if (step.detail) { %>
                     <div class="small text-muted"><%= step.detail %></div>
                   <% } %>
                 </div>
-                <span class="gs-status-badge gs-status-<%= step.status %>"><%= step.status.replace(/_/g, ' ') %></span>
+                <div class="gs-wf-step-meta">
+                  <span class="gs-status-badge gs-status-<%= step.status %>"><%= step.status.replace(/_/g, ' ') %></span>
+                </div>
               </div>
             <% }); %>
           </div>

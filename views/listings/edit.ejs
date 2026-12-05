@@ -1,5 +1,5 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = "Edit Listing"; %>
+<% block("pageTitle").replace("Edit Listing"); %>
 
 <div class="row justify-content-center">
     <div class="col-lg-8">
@@ -112,7 +112,7 @@
 
                 <div class="mb-3">
                     <label class="form-label">Amenities</label>
-                    <div class="d-flex flex-wrap gap-3">
+                    <div class="gs-amenity-check-grid">
                         <% const amenityChoices = typeof knownAmenities !== 'undefined' ? knownAmenities : ['wifi','parking','breakfast','kitchen','ac','garden','mountain-view','pet-friendly','workspace','bonfire']; %>
                         <% const currentAmenities = Array.isArray(listings.amenities) ? listings.amenities : []; %>
                         <% amenityChoices.forEach(function(amenity) { %>

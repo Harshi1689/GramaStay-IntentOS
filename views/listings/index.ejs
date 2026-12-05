@@ -1,9 +1,9 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = "Explore Stays"; %>
+<% block("pageTitle").replace("Explore Stays"); %>
 <% const aq = typeof activeQuery !== 'undefined' ? activeQuery : {}; %>
 <% const selectedAmenities = Array.isArray(aq.amenities) ? aq.amenities : []; %>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+<div class="gs-page-header">
   <div>
     <div class="gs-eyebrow">Accommodation Directory</div>
     <h1 class="gs-page-title mb-1">Explore Verified Stays</h1>
@@ -11,7 +11,10 @@
       Showing <strong><%= alllistings.length %></strong> <%= alllistings.length === 1 ? 'property' : 'properties' %> matching your criteria.
     </p>
   </div>
-  <a href="/listings/new" class="gs-btn gs-btn-outline gs-btn-sm">+ List a Property</a>
+  <div class="gs-page-header-actions">
+    <a href="/intent" class="gs-btn gs-btn-outline gs-btn-sm">Intent Workspace</a>
+    <a href="/listings/new" class="gs-btn gs-btn-primary gs-btn-sm">+ List a Property</a>
+  </div>
 </div>
 
 <form method="GET" action="/listings" class="gs-filter-panel">
@@ -95,10 +98,10 @@
     </div>
 
     <div class="col-12">
-      <div class="d-flex flex-wrap align-items-center gap-3 pt-1">
-        <span class="small fw-semibold text-muted">Amenities:</span>
+      <div class="small fw-semibold text-muted mb-1">Amenities</div>
+      <div class="gs-amenity-check-grid">
         <% ['wifi', 'parking', 'breakfast', 'kitchen', 'workspace', 'pet-friendly', 'mountain-view', 'bonfire'].forEach(function(am) { %>
-          <div class="form-check form-check-inline mb-0">
+          <div class="form-check">
             <input
               class="form-check-input"
               type="checkbox"
@@ -129,13 +132,59 @@
 <% } %>
 
 <% if (alllistings.length === 0) { %>
-  <div class="gs-detail-panel text-center py-5">
-    <h2 class="gs-detail-heading">No matching stays found</h2>
-    <p class="text-muted mb-3">
-      No properties in our database matched every selected constraint. Try raising your nightly budget or clearing one amenity filter.
-    </p>
-    <a href="/listings" class="gs-btn gs-btn-primary">Show All Available Stays</a>
-  </div>
+  <% const es = typeof emptyState !== 'undefined' && emptyState ? emptyState : { type: 'restrictive_filters', heading: 'No stays match your preferences', description: 'Try adjusting your price range or removing some amenity filters.', destinations: [] }; %>
+  <section class="gs-empty-feedback" aria-live="polite">
+    <div class="gs-empty-feedback-top">
+      <div class="d-flex align-items-start gap-3">
+        <span class="gs-empty-icon-wrap" aria-hidden="true">
+          <i class="fa-solid <%= es.type === 'unsupported_destination' ? 'fa-location-dot' : 'fa-sliders' %>"></i>
+        </span>
+        <div>
+          <h2 class="gs-empty-title"><%= es.heading %></h2>
+          <p class="gs-empty-desc"><%= es.description %></p>
+        </div>
+      </div>
+      <span class="gs-status-badge gs-status-no_matches">No matches</span>
+    </div>
+
+    <% if (es.type === 'restrictive_filters') { %>
+      <ul class="gs-empty-suggestions">
+        <li>Try raising your maximum nightly budget</li>
+        <li>Clear one or more amenity requirements or lower guest capacity</li>
+      </ul>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <a href="/listings" class="gs-btn gs-btn-primary gs-btn-sm">Clear all filters</a>
+        <% if (es.requestedLocation) { %>
+          <a href="/listings?location=<%= encodeURIComponent(es.requestedLocation) %>" class="gs-btn gs-btn-outline gs-btn-sm">Show all stays in <%= es.requestedLocation %></a>
+        <% } %>
+      </div>
+    <% } %>
+
+    <% if (es.destinations && es.destinations.length > 0) { %>
+      <div class="gs-dest-section-heading">Explore available destinations</div>
+      <div class="gs-dest-chip-grid" id="exploreEmptyDestGrid">
+        <% es.destinations.forEach(function(dest, idx) { %>
+          <a href="<%= dest.href %>" class="gs-dest-chip <%= idx >= 5 ? 'd-none js-explore-extra-dest' : '' %>">
+            <span class="gs-dest-chip-icon" aria-hidden="true"><i class="fa-solid fa-location-dot"></i></span>
+            <div>
+              <div class="gs-dest-chip-name"><%= dest.location %></div>
+              <div class="gs-dest-chip-meta"><%= dest.count %> <%= dest.count === 1 ? 'stay' : 'stays' %></div>
+            </div>
+          </a>
+        <% }); %>
+      </div>
+      <% if (es.destinations.length > 5) { %>
+        <button
+          type="button"
+          class="gs-btn gs-btn-outline gs-btn-sm mt-3"
+          id="toggleExploreDestsBtn"
+          onclick="document.querySelectorAll('.js-explore-extra-dest').forEach(el => el.classList.toggle('d-none')); this.textContent = this.textContent.includes('View all') ? 'Show fewer destinations' : 'View all destinations (<%= es.destinations.length %>)';"
+        >
+          View all destinations (<%= es.destinations.length %>)
+        </button>
+      <% } %>
+    <% } %>
+  </section>
 <% } else { %>
   <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
     <% for (let listing of alllistings) { %>

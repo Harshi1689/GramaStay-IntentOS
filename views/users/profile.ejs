@@ -1,7 +1,7 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = "Your Profile"; %>
+<% block("pageTitle").replace("Your Profile"); %>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+<div class="gs-page-header">
   <div>
     <div class="gs-eyebrow">Account Profile</div>
     <h1 class="gs-page-title mb-1"><%= profileUser.name %></h1>
@@ -10,7 +10,7 @@
       <span class="gs-tag text-capitalize"><%= profileUser.role %></span>
     </p>
   </div>
-  <div class="d-flex flex-wrap gap-2">
+  <div class="gs-page-header-actions">
     <a href="/saved" class="gs-btn gs-btn-outline gs-btn-sm">Saved Stays (<%= (profileUser.savedListings || []).length %>)</a>
     <% if (profileUser.role === 'owner' || profileUser.role === 'admin') { %>
       <a href="/my-listings" class="gs-btn gs-btn-outline gs-btn-sm">My Properties (<%= myListings.length %>)</a>
@@ -80,6 +80,44 @@
         </div>
       <% } else { %>
         <p class="small text-muted mb-0">You have not saved any properties yet. <a href="/listings">Explore stays</a> to bookmark favorites.</p>
+      <% } %>
+    </section>
+
+    <section class="gs-detail-panel">
+      <h2 class="gs-detail-heading">Confirmed Bookings</h2>
+      <% if (typeof myBookings !== 'undefined' && myBookings.length > 0) { %>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0 small">
+            <thead>
+              <tr>
+                <th>Ref</th>
+                <th>Property</th>
+                <th>Dates</th>
+                <th>Total</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% myBookings.forEach(function(bk) { %>
+                <tr>
+                  <td><code><%= bk.referenceCode %></code></td>
+                  <td>
+                    <% if (bk.listing) { %>
+                      <a href="/listings/<%= bk.listing._id %>" class="text-dark text-decoration-none"><%= bk.listing.title %></a>
+                    <% } else { %>
+                      <span class="text-muted">Listing</span>
+                    <% } %>
+                  </td>
+                  <td><%= bk.checkIn %> &rarr; <%= bk.checkOut %> (<%= bk.nights %>n)</td>
+                  <td>&#8377;<%= bk.totalPrice.toLocaleString("en-IN") %></td>
+                  <td><span class="gs-status-badge gs-status-completed"><%= bk.status %></span></td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <p class="small text-muted mb-0">No confirmed bookings yet.</p>
       <% } %>
     </section>
 

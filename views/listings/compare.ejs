@@ -1,17 +1,17 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = "Compare Properties"; %>
+<% block("pageTitle").replace("Compare Properties"); %>
 <% const items = comparison?.listings || []; %>
 <% const hl = comparison?.highlights || {}; %>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+<div class="gs-page-header">
   <div>
     <div class="gs-eyebrow">Decision Workspace</div>
     <h1 class="gs-page-title mb-1">Compare Accommodations</h1>
-    <p class="text-muted mb-0">
+    <p class="gs-lead mb-0">
       Evaluate up to 4 stays side-by-side on nightly rate, location, capacity, verified ratings, and facilities.
     </p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="gs-page-header-actions">
     <a href="/intent" class="gs-btn gs-btn-outline gs-btn-sm">Ask IntentOS to Compare</a>
     <a href="/listings" class="gs-btn gs-btn-outline gs-btn-sm">Browse Stays</a>
   </div>
@@ -20,9 +20,9 @@
 <form method="GET" action="/compare" class="gs-filter-panel">
   <label class="form-label mb-2">Select up to 4 properties to compare:</label>
   <div class="row g-2 align-items-end">
-    <% for (let slot = 0; slot < 3; slot++) { %>
-      <div class="col-md-4">
-        <select name="ids" class="form-select form-select-sm">
+    <% for (let slot = 0; slot < 4; slot++) { %>
+      <div class="col-sm-6 col-lg-3">
+        <select name="ids" class="form-select form-select-sm" aria-label="Compare property slot <%= slot + 1 %>">
           <option value="">-- Choose property <%= slot + 1 %> --</option>
           <% availableListings.forEach(function(opt) { %>
             <option value="<%= opt._id %>" <%= selectedIds[slot] === String(opt._id) ? 'selected' : '' %>>
@@ -33,7 +33,7 @@
       </div>
     <% } %>
   </div>
-  <div class="d-flex gap-2 mt-3">
+  <div class="d-flex flex-wrap gap-2 mt-3">
     <button type="submit" class="gs-btn gs-btn-primary gs-btn-sm">Compare Selected</button>
     <a href="/compare" class="gs-btn gs-btn-outline gs-btn-sm">Clear</a>
   </div>

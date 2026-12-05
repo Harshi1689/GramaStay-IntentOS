@@ -19,6 +19,11 @@ function buildHistoryScope(req) {
   return { _id: null };
 }
 
+function stripInternalContext(execution) {
+  const { nextContext, ...publicExecution } = execution;
+  return publicExecution;
+}
+
 // ---------- SSR Controllers ----------
 
 exports.renderWorkspace = async (req, res) => {
@@ -31,20 +36,35 @@ exports.renderWorkspace = async (req, res) => {
   let initialExecution = null;
   if (initialPrompt && String(initialPrompt).trim()) {
     const cleanPrompt = String(initialPrompt).trim();
-    const parsed = await parseIntent(cleanPrompt);
-    initialExecution = await executeWorkflow({
+    const convCtx = req.session?.intentContext || null;
+    const selectedListingId =
+      req.query.selectedListingId && /^[a-f0-9]{24}$/i.test(req.query.selectedListingId)
+        ? req.query.selectedListingId
+        : null;
+    const parsed = await parseIntent(cleanPrompt, convCtx, { selectedListingId });
+    const fullExecution = await executeWorkflow({
       parsedIntent: parsed,
       rawPrompt: cleanPrompt,
       user: req.user || null,
       sessionId: req.sessionID || "",
       confirmed: false,
+      conversationContext: convCtx,
     });
+    if (req.session && fullExecution.nextContext) {
+      req.session.intentContext = fullExecution.nextContext;
+    }
+    if (req.session && fullExecution.executionResult?.listingDraft) {
+      req.session.listingDraft = fullExecution.executionResult.listingDraft;
+    }
+    initialExecution = stripInternalContext(fullExecution);
   }
 
   res.render("intent/workspace.ejs", {
     initialPrompt: String(initialPrompt),
     initialExecution,
     recentLogs,
+    hasContext: Boolean(req.session?.intentContext?.lastListingIds?.length),
+    intentContext: req.session?.intentContext || null,
   });
 };
 
@@ -65,12 +85,29 @@ exports.apiParseIntent = async (req, res) => {
     throw new ExpressError(400, "Intent prompt is required");
   }
 
-  const parsed = await parseIntent(prompt);
+  if (req.body?.resetContext && req.session) {
+    delete req.session.intentContext;
+  }
+
+  const selectedListingId =
+    req.body?.selectedListingId || req.body?.listingId || null;
+  const convCtx = req.session?.intentContext || null;
+  const parsed = await parseIntent(prompt, convCtx, {
+    forceDeterministic: Boolean(req.body?.forceDeterministic),
+    selectedListingId:
+      selectedListingId && /^[a-f0-9]{24}$/i.test(selectedListingId)
+        ? selectedListingId
+        : null,
+  });
   const workflowPlan = buildWorkflowPlan(parsed);
 
   res.json({
     ok: true,
     rawPrompt: prompt,
+    objective: parsed.objective,
+    parserSource: parsed.parserSource,
+    llmInfo: parsed.llmInfo || null,
+    dateResolution: parsed.dateResolution || null,
     parsed,
     workflowPlan,
   });
@@ -82,25 +119,61 @@ exports.apiExecuteIntent = async (req, res) => {
     throw new ExpressError(400, "Intent prompt is required");
   }
 
-  const confirmed = Boolean(req.body?.confirmed);
-  const parsed = await parseIntent(prompt);
-
-  if (req.body?.listingId && /^[a-f0-9]{24}$/i.test(req.body.listingId)) {
-    parsed.params = { ...parsed.params, listingId: req.body.listingId };
+  if (req.body?.resetContext && req.session) {
+    delete req.session.intentContext;
   }
 
-  const execution = await executeWorkflow({
+  const confirmed = Boolean(req.body?.confirmed);
+  const rawSelId = req.body?.selectedListingId || req.body?.listingId || null;
+  const selectedListingId =
+    rawSelId && /^[a-f0-9]{24}$/i.test(rawSelId) ? rawSelId : null;
+
+  const convCtx = req.session?.intentContext || null;
+  const parsed = await parseIntent(prompt, convCtx, {
+    forceDeterministic: Boolean(req.body?.forceDeterministic),
+    selectedListingId,
+  });
+
+  if (selectedListingId) {
+    parsed.actions = (parsed.actions || []).map((a) => ({
+      ...a,
+      parameters: {
+        ...a.parameters,
+        ...( ["SAVE_PROPERTY", "UNSAVE_PROPERTY", "VIEW_PROPERTY", "SHOW_BOOKING_SUMMARY", "BOOK_STAY", "DELETE_LISTING", "UPDATE_LISTING"].includes(a.action)
+          ? { listingId: selectedListingId, requiresExplicitSelection: false }
+          : {}),
+      },
+    }));
+    parsed.params = { ...parsed.params, listingId: selectedListingId };
+  }
+
+  const fullExecution = await executeWorkflow({
     parsedIntent: parsed,
     rawPrompt: prompt,
     user: req.user || null,
     sessionId: req.sessionID || "",
     confirmed,
+    conversationContext: convCtx,
   });
+
+  if (req.session && fullExecution.nextContext) {
+    req.session.intentContext = fullExecution.nextContext;
+  }
+  if (req.session && fullExecution.executionResult?.listingDraft) {
+    req.session.listingDraft = fullExecution.executionResult.listingDraft;
+  }
 
   res.json({
     ok: true,
-    ...execution,
+    ...stripInternalContext(fullExecution),
   });
+};
+
+exports.apiClearContext = (req, res) => {
+  if (req.session) {
+    delete req.session.intentContext;
+  }
+  res.json({ ok: true, cleared: true });
 };
 
 exports.apiGetHistory = async (req, res) => {

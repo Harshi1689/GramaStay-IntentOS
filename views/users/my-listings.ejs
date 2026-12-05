@@ -1,7 +1,7 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = "My Listed Properties"; %>
+<% block("pageTitle").replace("My Listed Properties"); %>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+<div class="gs-page-header">
   <div>
     <div class="gs-eyebrow">Host Dashboard</div>
     <h1 class="gs-page-title mb-1">My Listed Properties</h1>
@@ -9,7 +9,9 @@
       Manage the <strong><%= myListings.length %></strong> <%= myListings.length === 1 ? 'property' : 'properties' %> registered to your account.
     </p>
   </div>
-  <a href="/listings/new" class="gs-btn gs-btn-primary gs-btn-sm">+ Add New Property</a>
+  <div class="gs-page-header-actions">
+    <a href="/listings/new" class="gs-btn gs-btn-primary gs-btn-sm">+ Add New Property</a>
+  </div>
 </div>
 
 <% if (myListings.length === 0) { %>

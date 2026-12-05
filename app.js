@@ -19,6 +19,7 @@ const apiListingRoutes = require("./routes/apiListingRoutes");
 const apiAuthRoutes = require("./routes/apiAuthRoutes");
 const apiSavedRoutes = require("./routes/apiSavedRoutes");
 const apiIntentRoutes = require("./routes/apiIntentRoutes");
+const apiBookingRoutes = require("./routes/apiBookingRoutes");
 
 const app = express();
 
@@ -68,6 +69,7 @@ app.use("/listings", listingRoutes);
 app.use("/api/auth", apiAuthRoutes);
 app.use("/api/saved", apiSavedRoutes);
 app.use("/api/intent", apiIntentRoutes);
+app.use("/api/bookings", apiBookingRoutes);
 app.use("/api", apiListingRoutes);
 
 app.use((req, res, next) => {

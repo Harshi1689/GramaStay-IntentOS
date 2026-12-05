@@ -1,7 +1,7 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = "Saved Stays"; %>
+<% block("pageTitle").replace("Saved Stays"); %>
 
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+<div class="gs-page-header">
   <div>
     <div class="gs-eyebrow">Shortlist</div>
     <h1 class="gs-page-title mb-1">Saved Accommodations</h1>
@@ -9,7 +9,9 @@
       You have <strong><%= savedListings.length %></strong> saved <%= savedListings.length === 1 ? 'property' : 'properties' %>.
     </p>
   </div>
-  <a href="/listings" class="gs-btn gs-btn-outline gs-btn-sm">Browse More Stays</a>
+  <div class="gs-page-header-actions">
+    <a href="/listings" class="gs-btn gs-btn-outline gs-btn-sm">Browse More Stays</a>
+  </div>
 </div>
 
 <% if (savedListings.length === 0) { %>

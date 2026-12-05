@@ -1,5 +1,5 @@
 <% layout("/layouts/boilerplate") -%>
-<% pageTitle = "Create Account"; %>
+<% block("pageTitle").replace("Create Account"); %>
 
 <div class="row justify-content-center">
   <div class="col-md-8 col-lg-6">
@@ -31,14 +31,14 @@
           <label class="form-label">Account Role</label>
           <div class="row g-2">
             <div class="col-sm-6">
-              <label class="gs-detail-panel mb-0 d-block cursor-pointer p-3">
+              <label class="gs-role-option">
                 <input type="radio" name="role" value="traveler" class="form-check-input me-2" checked>
                 <strong>Traveler</strong>
                 <div class="small text-muted mt-1">Discover, compare, save stays, and submit enquiries.</div>
               </label>
             </div>
             <div class="col-sm-6">
-              <label class="gs-detail-panel mb-0 d-block cursor-pointer p-3">
+              <label class="gs-role-option">
                 <input type="radio" name="role" value="owner" class="form-check-input me-2">
                 <strong>Property Host</strong>
                 <div class="small text-muted mt-1">Publish and manage your own homestays in addition to traveling.</div>

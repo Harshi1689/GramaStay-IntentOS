@@ -1,250 +1,141 @@
+const {
+  ALLOWLISTED_ACTIONS,
+  ACTION_TO_WORKFLOW_NAME,
+} = require("./actionRegistry");
+
 /**
- * Converts a validated parsed intent into a predefined, ordered list of
- * safe workflow steps. Never generates arbitrary code or dynamic queries.
+ * Topologically orders validated actions according to dependsOn[]
+ * and builds the initial pending workflow step list.
  */
-function buildWorkflowPlan(parsedIntent) {
-  const { intentType, params = {} } = parsedIntent;
+function topologicalSortActions(actions = []) {
+  const byId = new Map(actions.map((a) => [a.id, a]));
+  const visited = new Set();
+  const visiting = new Set();
+  const ordered = [];
 
-  switch (intentType) {
+  function visit(id) {
+    if (visited.has(id)) return;
+    if (visiting.has(id)) {
+      throw new Error(`Circular dependency detected at action ${id}`);
+    }
+    const node = byId.get(id);
+    if (!node) return;
+    visiting.add(id);
+    for (const depId of node.dependsOn || []) {
+      if (byId.has(depId)) visit(depId);
+    }
+    visiting.delete(id);
+    visited.add(id);
+    ordered.push(node);
+  }
+
+  for (const act of actions) {
+    visit(act.id);
+  }
+
+  return ordered;
+}
+
+function formatActionStepTitle(act) {
+  const p = act.parameters || {};
+  switch (act.action) {
+    case "SEARCH_LISTINGS": {
+      const budgetVal = p.maxPricePerNight ?? p.maxPrice;
+      const bits = [
+        p.limit ? `top ${p.limit}` : null,
+        p.propertyType ? `${p.propertyType}s` : "stays",
+        p.location ? `in ${p.location}` : null,
+        p.guests ? `for ${p.guests}+ guests` : null,
+        budgetVal ? `under ₹${Number(budgetVal).toLocaleString("en-IN")}/night` : null,
+      ].filter(Boolean);
+      return `Search ${bits.join(" ")}`;
+    }
+    case "FILTER_LISTINGS": {
+      const budgetVal = p.maxPricePerNight ?? p.maxPrice;
+      return `Filter stays by ${
+        [
+          budgetVal ? `budget ≤ ₹${budgetVal}/night` : null,
+          p.guests ? `${p.guests}+ guests` : null,
+          p.amenities?.length ? p.amenities.join(", ") : null,
+        ]
+          .filter(Boolean)
+          .join(" & ") || "constraints"
+      }`;
+    }
+    case "RANK_LISTINGS":
+      return `Rank ${p.limit ? `top ${p.limit}` : "listings"} (${
+        p.sort || "price_asc"
+      })`;
+    case "CHECK_AVAILABILITY":
+      return p.checkIn && p.checkOut
+        ? `Check date availability (${p.checkIn} to ${p.checkOut})`
+        : "Check stay availability";
     case "COMPARE_PROPERTIES":
-      return [
-        {
-          stepId: "step_validate_constraints",
-          title: "Validate destination, budget, and guest constraints",
-          operation: "VALIDATE_CONSTRAINTS",
-          status: "pending",
-        },
-        {
-          stepId: "step_query_listings",
-          title: "Query MongoDB for matching available stays",
-          operation: "QUERY_LISTINGS_DB",
-          status: "pending",
-        },
-        {
-          stepId: "step_rank_select",
-          title: `Rank eligible stays & select top ${params.limit || 3}`,
-          operation: "RANK_AND_SELECT",
-          status: "pending",
-        },
-        {
-          stepId: "step_build_comparison",
-          title: "Generate price, rating, and facility comparison matrix",
-          operation: "BUILD_COMPARISON_MATRIX",
-          status: "pending",
-        },
-        {
-          stepId: "step_verify_results",
-          title: "Verify all returned stays satisfy requested constraints",
-          operation: "VERIFY_EXECUTION",
-          status: "pending",
-        },
-      ];
-
-    case "SEARCH_LISTINGS":
-    case "FILTER_LISTINGS":
-      return [
-        {
-          stepId: "step_validate_constraints",
-          title: "Validate destination and filter parameters",
-          operation: "VALIDATE_CONSTRAINTS",
-          status: "pending",
-        },
-        {
-          stepId: "step_query_listings",
-          title: "Query MongoDB listings collection",
-          operation: "QUERY_LISTINGS_DB",
-          status: "pending",
-        },
-        {
-          stepId: "step_rank_select",
-          title: "Sort and prepare matching accommodations",
-          operation: "RANK_AND_SELECT",
-          status: "pending",
-        },
-        {
-          stepId: "step_verify_results",
-          title: "Verify returned records against constraints",
-          operation: "VERIFY_EXECUTION",
-          status: "pending",
-        },
-      ];
-
-    case "VIEW_PROPERTY":
-      return [
-        {
-          stepId: "step_resolve_property",
-          title: "Resolve target property identifier",
-          operation: "RESOLVE_LISTING",
-          status: "pending",
-        },
-        {
-          stepId: "step_verify_results",
-          title: "Verify property details and availability",
-          operation: "VERIFY_EXECUTION",
-          status: "pending",
-        },
-      ];
-
+      return `Compare properties${
+        p.compareBy?.length ? ` on ${p.compareBy.join(" & ")}` : ""
+      }`;
     case "SAVE_PROPERTY":
-      return [
-        {
-          stepId: "step_check_auth",
-          title: "Verify user authentication session",
-          operation: "CHECK_AUTH",
-          status: "pending",
-        },
-        {
-          stepId: "step_resolve_property",
-          title: "Locate target accommodation in MongoDB",
-          operation: "RESOLVE_LISTING",
-          status: "pending",
-        },
-        {
-          stepId: "step_save_property",
-          title: "Save property to user's shortlist",
-          operation: "SAVE_LISTING_DB",
-          status: "pending",
-        },
-        {
-          stepId: "step_verify_results",
-          title: "Verify saved state in user record",
-          operation: "VERIFY_EXECUTION",
-          status: "pending",
-        },
-      ];
-
-    case "VIEW_SAVED_PROPERTIES":
-      return [
-        {
-          stepId: "step_check_auth",
-          title: "Verify user authentication session",
-          operation: "CHECK_AUTH",
-          status: "pending",
-        },
-        {
-          stepId: "step_fetch_saved",
-          title: "Retrieve user's saved accommodations from MongoDB",
-          operation: "FETCH_SAVED_DB",
-          status: "pending",
-        },
-        {
-          stepId: "step_verify_results",
-          title: "Verify saved listings list",
-          operation: "VERIFY_EXECUTION",
-          status: "pending",
-        },
-      ];
-
-    case "CREATE_LISTING":
-      return [
-        {
-          stepId: "step_check_auth",
-          title: "Verify authenticated user and host owner role",
-          operation: "CHECK_OWNER_ROLE",
-          status: "pending",
-        },
-        {
-          stepId: "step_prepare_form",
-          title: "Prepare validated host listing creation workflow",
-          operation: "PREPARE_CREATE_WORKFLOW",
-          status: "pending",
-        },
-      ];
-
-    case "UPDATE_LISTING":
-      return [
-        {
-          stepId: "step_check_auth",
-          title: "Verify user authentication and listing ownership",
-          operation: "CHECK_LISTING_OWNERSHIP",
-          status: "pending",
-        },
-        {
-          stepId: "step_prepare_update",
-          title: "Validate ownership and prepare listing editor",
-          operation: "PREPARE_UPDATE_WORKFLOW",
-          status: "pending",
-        },
-      ];
-
-    case "DELETE_LISTING":
-      return [
-        {
-          stepId: "step_check_auth",
-          title: "Verify user authentication and listing ownership",
-          operation: "CHECK_LISTING_OWNERSHIP",
-          status: "pending",
-        },
-        {
-          stepId: "step_confirm_destructive",
-          title: "Require explicit confirmation before permanent deletion",
-          operation: "CONFIRM_DESTRUCTIVE_ACTION",
-          status: "pending",
-        },
-        {
-          stepId: "step_delete_listing",
-          title: "Delete verified owner listing from MongoDB",
-          operation: "DELETE_LISTING_DB",
-          status: "pending",
-        },
-        {
-          stepId: "step_verify_results",
-          title: "Confirm record removal",
-          operation: "VERIFY_EXECUTION",
-          status: "pending",
-        },
-      ];
-
-    case "DIAGNOSE_LISTING":
-      return [
-        {
-          stepId: "step_check_auth",
-          title: "Verify authenticated host account",
-          operation: "CHECK_AUTH",
-          status: "pending",
-        },
-        {
-          stepId: "step_audit_owner_listings",
-          title: "Inspect owner's listings for visibility & filter blockers",
-          operation: "DIAGNOSE_OWNER_LISTINGS",
-          status: "pending",
-        },
-        {
-          stepId: "step_verify_results",
-          title: "Generate actionable diagnostic report",
-          operation: "VERIFY_EXECUTION",
-          status: "pending",
-        },
-      ];
-
-    case "VIEW_HISTORY":
-      return [
-        {
-          stepId: "step_fetch_history",
-          title: "Retrieve auditable execution logs from MongoDB",
-          operation: "FETCH_HISTORY_DB",
-          status: "pending",
-        },
-        {
-          stepId: "step_verify_results",
-          title: "Verify execution history records",
-          operation: "VERIFY_EXECUTION",
-          status: "pending",
-        },
-      ];
-
-    case "CLARIFY_REQUEST":
-    case "UNKNOWN_INTENT":
+      return `Save ${
+        p.listingTitle
+          ? `"${p.listingTitle}"`
+          : p.listingId
+          ? "selected stay"
+          : p.selection
+          ? `${p.selection} stay`
+          : "selected homestay"
+      } to shortlist`;
+    case "UNSAVE_PROPERTY":
+      return `Remove ${
+        p.listingTitle ? `"${p.listingTitle}"` : p.selection || "stay"
+      } from shortlist`;
+    case "SHOW_BOOKING_SUMMARY":
+      return p.checkIn && p.checkOut
+        ? `Prepare booking summary (${p.checkIn} to ${p.checkOut})`
+        : "Prepare booking summary";
+    case "BOOK_STAY":
+      return p.checkIn && p.checkOut
+        ? `Book stay (${p.checkIn} to ${p.checkOut})`
+        : "Book selected stay";
+    case "VIEW_PROPERTY":
+      return `Load details for ${
+        p.listingTitle
+          ? `"${p.listingTitle}"`
+          : p.selection
+          ? `${p.selection} property`
+          : "selected property"
+      }`;
     default:
-      return [
-        {
-          stepId: "step_clarify",
-          title: "Request clarification for missing or unrecognized intent",
-          operation: "REQUEST_CLARIFICATION",
-          status: "pending",
-        },
-      ];
+      return ALLOWLISTED_ACTIONS[act.action]?.title || act.action;
   }
 }
 
-module.exports = { buildWorkflowPlan };
+function buildWorkflowPlan(parsedPlan) {
+  const actions = Array.isArray(parsedPlan?.actions)
+    ? parsedPlan.actions
+    : [];
+  const ordered = topologicalSortActions(actions);
+
+  return ordered.map((act) => {
+    const meta = ALLOWLISTED_ACTIONS[act.action] || {};
+    return {
+      stepId: act.id,
+      action: act.action,
+      workflowAction:
+        act.workflowAction ||
+        ACTION_TO_WORKFLOW_NAME[act.action] ||
+        act.action.toLowerCase(),
+      operation: act.action,
+      title: formatActionStepTitle(act),
+      parameters: act.parameters || {},
+      dependsOn: act.dependsOn || [],
+      requiresAuth: Boolean(meta.requiresAuth),
+      requiresOwner: Boolean(meta.requiresOwner),
+      destructive: Boolean(meta.destructive),
+      status: "pending",
+      detail: "",
+      durationMs: 0,
+    };
+  });
+}
+
+module.exports = { buildWorkflowPlan, topologicalSortActions };

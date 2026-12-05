@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Listing = require("../models/listing");
 const User = require("../models/user");
 const Enquiry = require("../models/enquiry");
+const IntentLog = require("../models/intentLog");
 const { PROPERTY_TYPES, KNOWN_AMENITIES } = require("../models/listing");
 const ExpressError = require("../utils/ExpressError");
 const {
@@ -113,8 +114,68 @@ exports.renderIndex = async (req, res) => {
 
   const [{ results, normalizedAmenities }, destinations] = await Promise.all([
     queryListings(mergedQuery),
-    getDestinationSummaries(15),
+    getDestinationSummaries(25),
   ]);
+
+  let emptyState = null;
+  if (results.length === 0) {
+    const requestedLoc = mergedQuery.location ? String(mergedQuery.location).trim() : "";
+    const locLower = requestedLoc.toLowerCase();
+    const matchedDest = requestedLoc
+      ? destinations.find((d) => d.location.toLowerCase().includes(locLower))
+      : null;
+
+    const buildDestHref = (destName) => {
+      const qs = new URLSearchParams();
+      qs.set("location", destName);
+      if (mergedQuery.maxPrice) qs.set("maxPrice", String(mergedQuery.maxPrice));
+      if (mergedQuery.guests) qs.set("guests", String(mergedQuery.guests));
+      if (mergedQuery.propertyType) qs.set("propertyType", String(mergedQuery.propertyType));
+      normalizedAmenities.forEach((am) => qs.append("amenities", am));
+      if (mergedQuery.sort) qs.set("sort", String(mergedQuery.sort));
+      return `/listings?${qs.toString()}`;
+    };
+
+    const hasFilters = Boolean(
+      mergedQuery.maxPrice ||
+        mergedQuery.guests ||
+        mergedQuery.propertyType ||
+        normalizedAmenities.length > 0 ||
+        mergedQuery.q
+    );
+
+    const destOptions = destinations
+      .filter((d) => !requestedLoc || d.location.toLowerCase() !== locLower)
+      .map((d) => ({ ...d, href: buildDestHref(d.location) }));
+
+    if (requestedLoc && !matchedDest) {
+      emptyState = {
+        type: "unsupported_destination",
+        heading: "We couldn't find that destination",
+        description: `We don't currently have stays in "${requestedLoc}". But don't worry — there are other beautiful places you can explore!`,
+        requestedLocation: requestedLoc,
+        destinations: destOptions,
+      };
+    } else if (requestedLoc && matchedDest && !hasFilters) {
+      emptyState = {
+        type: "no_stays_available",
+        heading: `No stays available in ${requestedLoc}`,
+        description: "We couldn't find any stays matching your search right now.",
+        requestedLocation: requestedLoc,
+        destinations: destOptions,
+      };
+    } else {
+      emptyState = {
+        type: "restrictive_filters",
+        heading: "No stays match your preferences",
+        description: requestedLoc
+          ? `We couldn't find stays in ${requestedLoc} matching all of your selected budget, guest, or amenity filters.`
+          : "No stays matched all of your selected filters.",
+        requestedLocation: requestedLoc || null,
+        destinations: destOptions,
+      };
+    }
+  }
 
   if (req.user && intentText) {
     await User.findByIdAndUpdate(req.user._id, {
@@ -137,6 +198,7 @@ exports.renderIndex = async (req, res) => {
 
   res.render("listings/index.ejs", {
     alllistings: results,
+    emptyState,
     activeQuery: {
       ...mergedQuery,
       intent: intentText,
@@ -150,9 +212,55 @@ exports.renderIndex = async (req, res) => {
 };
 
 exports.renderNewForm = async (req, res) => {
+  let draft = null;
+
+  if (req.query.fromIntent && mongoose.Types.ObjectId.isValid(req.query.fromIntent)) {
+    const log = await IntentLog.findById(req.query.fromIntent).lean();
+    if (log) {
+      const sameUser = req.user && log.user && String(log.user) === String(req.user._id);
+      const sameSession = req.sessionID && log.sessionId && log.sessionId === req.sessionID;
+      if (sameUser || sameSession) {
+        const p =
+          (Array.isArray(log.actions) &&
+            log.actions.find((a) => a.action === "CREATE_LISTING")?.parameters) ||
+          log.extractedParams ||
+          {};
+        draft = {
+          title: p.title || p.listingTitle || "",
+          description: p.description || "",
+          imageUrl: p.imageUrl || "",
+          price:
+            p.price !== undefined && p.price !== null
+              ? Number(p.price)
+              : p.maxPrice !== undefined
+              ? Number(p.maxPrice)
+              : null,
+          propertyType: p.propertyType || "homestay",
+          maxGuests:
+            p.maxGuests !== undefined && p.maxGuests !== null
+              ? Number(p.maxGuests)
+              : p.guests
+              ? Number(p.guests)
+              : 2,
+          location: p.location || "",
+          state: p.state || "",
+          country: p.country || "India",
+          amenities: Array.isArray(p.amenities) ? p.amenities : [],
+          hostName: p.hostName || "",
+          houseRules: Array.isArray(p.houseRules) ? p.houseRules : [],
+          checkIn: p.checkIn || "",
+          checkOut: p.checkOut || "",
+        };
+      }
+    }
+  } else if (req.session?.listingDraft) {
+    draft = req.session.listingDraft;
+  }
+
   res.render("listings/new.ejs", {
     propertyTypes: PROPERTY_TYPES,
     knownAmenities: KNOWN_AMENITIES,
+    draft,
   });
 };
 
@@ -245,6 +353,9 @@ exports.createListing = async (req, res) => {
 
   const newListing = new Listing(payload);
   await newListing.save();
+  if (req.session?.listingDraft) {
+    delete req.session.listingDraft;
+  }
   setFlash(req, "success", `Published "${newListing.title}".`);
   res.redirect(`/listings/${newListing._id}`);
 };

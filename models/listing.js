@@ -107,6 +107,16 @@ const listingSchema = new Schema(
       trim: true,
       default: "Local GramaStay Host",
     },
+    availableFrom: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    availableTo: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     rating: {
       type: Number,
       min: 0,
