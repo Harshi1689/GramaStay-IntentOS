@@ -652,7 +652,14 @@ function deterministicParseIntent(
   let clarificationQuestion = null;
 
   if (isUnsupportedExternalRequest) {
-    // Fall through to UNKNOWN_INTENT so unsupported non-stay bookings report 'unavailable'
+    clarificationQuestion =
+      "That action is not supported or could not be mapped to an accommodation workflow. Try searching, comparing, checking availability, saving, or booking a stay.";
+    actions.push({
+      id: "step_1",
+      action: "UNKNOWN_INTENT",
+      parameters: { reason: clarificationQuestion },
+      dependsOn: [],
+    });
   } else if (
     /\b(why|not\s+appearing|not\s+showing|missing|hidden|invisible|diagnos)/i.test(
       lower

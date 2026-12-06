@@ -204,8 +204,9 @@ async function run() {
       await IntentLog.deleteMany({ _id: { $in: createdLogIds } });
     }
     await new Promise((resolve) => server.close(resolve));
-    if (app.sessionStore) await app.sessionStore.close();
-    await mongoose.connection.close();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    if (app.sessionStore) await app.sessionStore.close().catch(() => {});
+    await mongoose.connection.close().catch(() => {});
   }
 }
 

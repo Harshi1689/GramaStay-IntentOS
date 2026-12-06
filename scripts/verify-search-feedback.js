@@ -85,7 +85,7 @@ async function run() {
     // 3. Valid destination, zero available stays (un-filtered / availability empty state)
     const today = getTodayInTimezone(new Date(), "Asia/Kolkata");
     const tomorrow = addDaysISO(today, 1);
-    const hostDoc = await User.findOne({ role: "host" }).lean();
+    const hostDoc = await User.findOne({ email: "host@gramastay.in" }).lean();
     assert(hostDoc, "Seeded host must exist");
     const tempListing = await Listing.create({
       title: "Ziro Valley Mist Cabin",
