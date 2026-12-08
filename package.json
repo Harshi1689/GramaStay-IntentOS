@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node app.js",
     "seed": "node init/index.js",
-    "test": "node scripts/verify-step1.js && node scripts/verify-step2.js && node scripts/verify-step3.js && node scripts/verify-step4-5.js && node scripts/verify-booking-workflow.js && node scripts/verify-search-feedback.js && node scripts/verify-create-listing-draft.js"
+    "test": "node scripts/verify-step1.js && node scripts/verify-step2.js && node scripts/verify-step3.js && node scripts/verify-step4-5.js && node scripts/verify-booking-workflow.js && node scripts/verify-search-feedback.js && node scripts/verify-create-listing-draft.js && node scripts/verify-complete-platform.js"
   },
   "keywords": [
     "gramastay",

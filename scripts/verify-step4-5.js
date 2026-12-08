@@ -40,7 +40,7 @@ async function run() {
     assert.strictEqual(detCheck.parserSource, "deterministic");
     assert(detCheck.actions.length >= 4, "Deterministic parser should compose multi-action DAG");
 
-    // 1. Live Gemini + Multi-action compound objective (authenticated traveler)
+    // 1. Local NLP + Multi-action compound objective (authenticated traveler)
     const travLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -65,7 +65,7 @@ async function run() {
     createdLogIds.push(compoundJson.logId);
 
     assert(
-      ["gemini", "deterministic_fallback", "deterministic"].includes(
+      ["local_nlp", "local_rag", "deterministic", "deterministic_fallback"].includes(
         compoundJson.parserSource
       ),
       `Unexpected parserSource: ${compoundJson.parserSource}`

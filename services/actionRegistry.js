@@ -46,6 +46,10 @@ const ACTION_TO_WORKFLOW_NAME = {
   VIEW_SAVED_PROPERTIES: "view_saved_stays",
   SHOW_BOOKING_SUMMARY: "show_booking_summary",
   BOOK_STAY: "book_stay",
+  VIEW_BOOKINGS: "view_bookings",
+  NAVIGATE_PAGE: "navigate_page",
+  INITIATE_PAYMENT: "initiate_payment",
+  RETRIEVE_KNOWLEDGE: "retrieve_knowledge",
   CREATE_LISTING: "create_listing",
   UPDATE_LISTING: "update_listing",
   DELETE_LISTING: "delete_listing",
@@ -119,6 +123,30 @@ const ALLOWLISTED_ACTIONS = {
   BOOK_STAY: {
     title: "Create confirmed booking in MongoDB (requires confirmation)",
     requiresAuth: true,
+    requiresOwner: false,
+    destructive: false,
+  },
+  VIEW_BOOKINGS: {
+    title: "Open user bookings & trip history",
+    requiresAuth: true,
+    requiresOwner: false,
+    destructive: false,
+  },
+  NAVIGATE_PAGE: {
+    title: "Navigate to the requested GramaStay page",
+    requiresAuth: false,
+    requiresOwner: false,
+    destructive: false,
+  },
+  INITIATE_PAYMENT: {
+    title: "Prepare secure Razorpay checkout & redirect to Payment",
+    requiresAuth: true,
+    requiresOwner: false,
+    destructive: false,
+  },
+  RETRIEVE_KNOWLEDGE: {
+    title: "Retrieve grounded policy, FAQ, and property information via Local RAG",
+    requiresAuth: false,
     requiresOwner: false,
     destructive: false,
   },
@@ -303,6 +331,27 @@ function sanitizeActionParameters(rawParams = {}) {
   if (rawParams.houseRules) {
     const rules = normalizeHouseRulesInput(rawParams.houseRules);
     if (rules && rules.length > 0) clean.houseRules = rules.slice(0, 12);
+  }
+  if (
+    typeof rawParams.targetUrl === "string" &&
+    /^\/[a-z0-9\-_/?=&%]*$/i.test(rawParams.targetUrl.trim())
+  ) {
+    clean.targetUrl = rawParams.targetUrl.trim();
+  }
+  if (typeof rawParams.routeKey === "string" && rawParams.routeKey.trim()) {
+    clean.routeKey = rawParams.routeKey.trim().toUpperCase().slice(0, 40);
+  }
+  if (typeof rawParams.pageTitle === "string" && rawParams.pageTitle.trim()) {
+    clean.pageTitle = rawParams.pageTitle.trim().slice(0, 80);
+  }
+  if (
+    typeof rawParams.bookingId === "string" &&
+    /^[a-f0-9]{24}$/i.test(rawParams.bookingId.trim())
+  ) {
+    clean.bookingId = rawParams.bookingId.trim();
+  }
+  if (typeof rawParams.query === "string" && rawParams.query.trim()) {
+    clean.query = rawParams.query.trim().slice(0, 300);
   }
   if (typeof rawParams.reason === "string" && rawParams.reason.trim()) {
     clean.reason = rawParams.reason.trim().slice(0, 240);

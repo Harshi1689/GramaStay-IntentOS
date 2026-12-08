@@ -15,10 +15,10 @@ async function run() {
     const homeRes = await fetch(`${baseUrl}/`);
     assert.strictEqual(homeRes.status, 200);
     const homeHtml = await homeRes.text();
-    assert(homeHtml.includes("heroIntentForm"), "Landing hero intent form missing");
-    assert(homeHtml.includes("Featured Homestays"), "Featured stays section missing");
-    assert(homeHtml.includes("Popular Rural"), "Destinations section missing");
-    assert(homeHtml.includes("How GramaStay IntentOS Works"), "How IntentOS Works missing");
+    assert(homeHtml.includes("homeWhereInput"), "Home search bar missing");
+    assert(homeHtml.includes("Featured stays"), "Featured stays section missing");
+    assert(homeHtml.includes("Explore destinations"), "Destinations section missing");
+    assert(homeHtml.includes("Try IntentOS"), "IntentOS entry link missing");
 
     // 2. Natural-language quick search on /listings?intent=...
     const intentUrl = `${baseUrl}/listings?intent=${encodeURIComponent(

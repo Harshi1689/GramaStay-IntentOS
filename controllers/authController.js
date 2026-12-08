@@ -6,14 +6,16 @@ const ExpressError = require("../utils/ExpressError");
 const { setFlash } = require("../middleware/auth");
 
 function sanitizeUser(userDoc) {
+  const savedIds = Array.isArray(userDoc.savedListings)
+    ? userDoc.savedListings.map((id) => String(id))
+    : [];
   return {
     id: userDoc._id,
     name: userDoc.name,
     email: userDoc.email,
     role: userDoc.role,
-    savedCount: Array.isArray(userDoc.savedListings)
-      ? userDoc.savedListings.length
-      : 0,
+    savedCount: savedIds.length,
+    savedIds,
   };
 }
 
@@ -78,6 +80,10 @@ exports.register = async (req, res) => {
 
 exports.renderLogin = (req, res) => {
   if (req.user) return res.redirect("/profile");
+  const nextUrl = req.query.next ? String(req.query.next).trim() : "";
+  if (nextUrl && /^\/[a-z0-9\-_/?=&%]*$/i.test(nextUrl) && req.session) {
+    req.session.returnTo = nextUrl;
+  }
   res.render("users/login.ejs");
 };
 

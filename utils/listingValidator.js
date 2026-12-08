@@ -293,4 +293,5 @@ module.exports = {
   buildListingQuery,
   normalizeAmenity,
   normalizeAmenitiesInput,
+  normalizeHouseRulesInput,
 };

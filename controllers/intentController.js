@@ -56,6 +56,9 @@ exports.renderWorkspace = async (req, res) => {
     if (req.session && fullExecution.executionResult?.listingDraft) {
       req.session.listingDraft = fullExecution.executionResult.listingDraft;
     }
+    if (req.session && fullExecution.executionResult?.intendedDestination) {
+      req.session.returnTo = fullExecution.executionResult.intendedDestination;
+    }
     initialExecution = stripInternalContext(fullExecution);
   }
 
@@ -161,6 +164,9 @@ exports.apiExecuteIntent = async (req, res) => {
   }
   if (req.session && fullExecution.executionResult?.listingDraft) {
     req.session.listingDraft = fullExecution.executionResult.listingDraft;
+  }
+  if (req.session && fullExecution.executionResult?.intendedDestination) {
+    req.session.returnTo = fullExecution.executionResult.intendedDestination;
   }
 
   res.json({

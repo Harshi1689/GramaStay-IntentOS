@@ -1520,3 +1520,897 @@ code {
   margin-bottom: 1rem;
   border-bottom: 1px solid var(--border-hairline);
 }
+
+/* Razorpay Test Mode Checkout & Payment Method Tabs */
+.gs-pay-method-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 0.55rem;
+}
+
+.gs-pay-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.75rem 0.5rem;
+  background-color: var(--bg-ivory);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--ink-charcoal);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.gs-pay-tab:hover {
+  border-color: var(--brand-forest);
+  background-color: var(--surface-white);
+}
+
+.gs-pay-tab.is-active {
+  border-color: var(--brand-forest);
+  background-color: #EDF3F0;
+  color: var(--brand-forest);
+}
+
+.gs-pay-method-body {
+  padding: 1.1rem;
+  background-color: var(--bg-ivory);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+
+.gs-chip.is-selected {
+  border-color: var(--brand-forest);
+  background-color: #E2ECE7;
+  color: var(--brand-forest);
+}
+
+.gs-rag-source-card {
+  padding: 0.85rem 1rem;
+  background-color: var(--bg-ivory);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+
+/* Airbnb-Inspired Top Navigation & Account Pill */
+.gs-nav-collapse {
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.gs-nav-center {
+  margin: 0 auto;
+}
+
+.gs-nav-right {
+  margin-left: auto;
+  align-items: center;
+}
+
+.gs-account-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.7rem 0.35rem 0.85rem;
+  background-color: var(--surface-white);
+  border: 1px solid var(--border-hairline);
+  border-radius: 999px;
+  color: var(--ink-charcoal);
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.gs-account-pill:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.gs-account-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: var(--brand-forest);
+  color: var(--surface-white);
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gs-account-menu {
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.09);
+  padding: 0.45rem;
+  min-width: 220px;
+}
+
+.gs-account-menu .dropdown-item {
+  border-radius: 8px;
+  font-size: 0.88rem;
+  padding: 0.5rem 0.75rem;
+}
+
+/* Airbnb-Inspired Home Page */
+.gs-ab-hero {
+  background-color: var(--surface-white);
+  padding: 2.25rem 0 1.75rem;
+  border-bottom: 1px solid #F0EEEA;
+}
+
+.gs-ab-hero-intro {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto 1.6rem;
+}
+
+.gs-ab-hero-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 3vw, 2.45rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--ink-charcoal);
+  margin-bottom: 0.4rem;
+}
+
+.gs-ab-hero-subtitle {
+  font-size: 0.96rem;
+  color: var(--ink-muted);
+  margin-bottom: 0;
+}
+
+.gs-ab-search-bar {
+  max-width: 880px;
+  margin: 0 auto;
+  background-color: var(--surface-white);
+  border: 1px solid #DDDDDD;
+  border-radius: 999px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  padding: 0.45rem 0.55rem 0.45rem 1.35rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: box-shadow 0.16s ease;
+}
+
+.gs-ab-search-bar:focus-within {
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.1);
+}
+
+.gs-ab-field {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  display: flex;
+  flex-direction: column;
+}
+
+.gs-ab-field:hover {
+  background-color: #F7F7F5;
+}
+
+.gs-ab-field-where {
+  flex: 1.4 1 0;
+}
+
+.gs-ab-field-who {
+  flex: 0.85 1 0;
+}
+
+.gs-ab-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-charcoal);
+  letter-spacing: 0.01em;
+  margin-bottom: 0.1rem;
+  cursor: pointer;
+}
+
+.gs-ab-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.87rem;
+  color: var(--ink-charcoal);
+  outline: none;
+}
+
+.gs-ab-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.gs-ab-divider {
+  width: 1px;
+  height: 30px;
+  background-color: #E5E3DC;
+  flex-shrink: 0;
+}
+
+.gs-ab-search-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  background-color: var(--brand-forest);
+  color: var(--surface-white);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.gs-ab-search-btn:hover {
+  background-color: var(--brand-forest-hover);
+  transform: scale(1.02);
+}
+
+.gs-ab-intent-hint {
+  text-align: center;
+  margin-top: 0.95rem;
+}
+
+.gs-ab-intent-link {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--brand-forest);
+  text-decoration: none;
+}
+
+.gs-ab-intent-link:hover {
+  text-decoration: underline;
+}
+
+.gs-ab-cat-section {
+  background-color: var(--surface-white);
+  border-bottom: 1px solid #EBE9E2;
+}
+
+.gs-ab-cat-strip {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.85rem 0 0;
+}
+
+.gs-ab-cat-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.gs-ab-cat-item {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-muted);
+  text-decoration: none;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.gs-ab-cat-item i {
+  font-size: 1.1rem;
+}
+
+.gs-ab-cat-item:hover {
+  color: var(--ink-charcoal);
+  border-bottom-color: var(--border-strong);
+}
+
+.gs-ab-cat-item.is-active {
+  color: var(--ink-charcoal);
+  border-bottom-color: var(--ink-charcoal);
+}
+
+.gs-ab-section {
+  background-color: var(--surface-white);
+  padding: 2.5rem 0 3rem;
+}
+
+.gs-ab-section-border {
+  border-top: 1px solid #EBE9E2;
+}
+
+.gs-ab-section-title {
+  font-family: var(--font-sans);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink-charcoal);
+}
+
+.gs-ab-text-link {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-charcoal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gs-ab-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.gs-ab-card-media {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 1 / 0.92;
+  background-color: #F2F0EB;
+  margin-bottom: 0.75rem;
+}
+
+.gs-ab-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.gs-ab-card:hover .gs-ab-card-img {
+  transform: scale(1.03);
+}
+
+.gs-ab-save-btn {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: var(--ink-charcoal);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.gs-ab-save-btn:hover {
+  transform: scale(1.06);
+  background-color: #FFFFFF;
+}
+
+.gs-ab-save-btn.is-saved {
+  color: var(--brand-forest);
+}
+
+.gs-ab-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.gs-ab-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gs-ab-card-loc {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-charcoal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gs-ab-card-rating {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ink-charcoal);
+  flex-shrink: 0;
+}
+
+.gs-ab-card-rating i {
+  font-size: 0.75rem;
+}
+
+.gs-ab-card-title {
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gs-ab-card-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.gs-ab-card-title a:hover {
+  text-decoration: underline;
+}
+
+.gs-ab-card-meta {
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.gs-ab-card-price {
+  font-size: 0.92rem;
+  color: var(--ink-charcoal);
+  margin-top: 0.2rem;
+}
+
+@media (max-width: 991.98px) {
+  .gs-nav-center,
+  .gs-nav-right {
+    margin: 0;
+  }
+
+  .gs-ab-search-bar {
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: 16px;
+    padding: 0.85rem;
+    gap: 0.5rem;
+  }
+
+  .gs-ab-divider {
+    display: none;
+  }
+
+  .gs-ab-field {
+    border: 1px solid #EAE8E1;
+    border-radius: 10px;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .gs-ab-search-btn {
+    width: 100%;
+    height: 44px;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+}
+
+/* =========================================================
+   Subtle UI Animations, Category Buttons, Promo & Auth Modals
+   ========================================================= */
+
+/* Button transitions & tactile active press */
+.gs-btn,
+.gs-chip,
+.gs-nav-cta {
+  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+}
+
+.gs-btn:hover:not(:disabled),
+.gs-nav-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(36, 74, 59, 0.14);
+}
+
+.gs-btn:active:not(:disabled),
+.gs-ab-search-btn:active:not(:disabled),
+.gs-nav-cta:active {
+  transform: scale(0.98);
+}
+
+.gs-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Navbar dropdown reveal animation */
+.gs-account-menu {
+  animation: gsDropdownIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: top right;
+}
+
+@keyframes gsDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Interactive category navigation (buttons + animated underline) */
+.gs-ab-cat-item {
+  position: relative;
+  background: transparent;
+  border: none;
+  border-bottom: none;
+  padding-top: 0.15rem;
+  padding-bottom: 0.72rem;
+  cursor: pointer;
+}
+
+.gs-ab-cat-item i {
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.gs-ab-cat-item::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--ink-charcoal);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.2s ease, background-color 0.18s ease;
+}
+
+.gs-ab-cat-item:hover::after {
+  transform: scaleX(0.65);
+  background-color: var(--border-strong);
+}
+
+.gs-ab-cat-item.is-active::after {
+  transform: scaleX(1);
+  background-color: var(--brand-forest);
+}
+
+.gs-ab-cat-item:hover i {
+  transform: translateY(-2px) scale(1.08);
+  color: var(--brand-forest);
+}
+
+.gs-ab-cat-item.is-active {
+  color: var(--brand-forest);
+  border-bottom-color: transparent;
+}
+
+/* Property Card hover elevation & subtle image zoom */
+.gs-ab-card,
+.gs-stay-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.gs-ab-card:hover {
+  transform: translateY(-3px);
+}
+
+.gs-ab-card-media {
+  transition: box-shadow 0.2s ease;
+}
+
+.gs-ab-card:hover .gs-ab-card-media {
+  box-shadow: 0 10px 24px rgba(36, 41, 35, 0.1);
+}
+
+.gs-stay-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(36, 41, 35, 0.09);
+}
+
+.gs-stay-img {
+  transition: transform 0.28s ease;
+}
+
+.gs-stay-card:hover .gs-stay-img {
+  transform: scale(1.04);
+}
+
+.gs-ab-save-btn,
+.gs-save-pill {
+  transition: transform 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.gs-ab-save-btn:hover,
+.gs-save-pill:hover {
+  transform: scale(1.1);
+}
+
+#homeFeaturedGrid.is-loading,
+#exploreListingsContainer.is-loading {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+/* Modal System (PromotionalModal, LoginModal, RegisterModal) */
+body.gs-modal-open {
+  overflow: hidden;
+}
+
+.gs-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1080;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background-color: rgba(22, 24, 21, 0.56);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.gs-modal-overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.gs-modal-card {
+  position: relative;
+  width: 100%;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  background-color: var(--surface-white);
+  border-radius: 24px;
+  box-shadow: 0 24px 54px rgba(15, 18, 14, 0.24);
+  transform: scale(0.95) translateY(8px);
+  opacity: 0;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+}
+
+.gs-modal-overlay.is-open .gs-modal-card {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+}
+
+.gs-modal-close {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  z-index: 5;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background-color: rgba(255, 255, 255, 0.94);
+  color: var(--ink-charcoal);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.gs-modal-close:hover {
+  background-color: #FFFFFF;
+  transform: scale(1.06);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+}
+
+/* Home Promotional Modal (Airbnb-inspired subtle rose accent) */
+.gs-promo-card {
+  max-width: 440px;
+  border: 1px solid #F7DDE3;
+  overflow: hidden;
+}
+
+.gs-promo-media {
+  position: relative;
+  height: 220px;
+  background-color: #FFF5F7;
+}
+
+.gs-promo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gs-promo-pill {
+  position: absolute;
+  left: 1rem;
+  bottom: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  background-color: #FFF0F3;
+  border: 1px solid #F6C8D2;
+  color: #B42348;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.gs-promo-body {
+  padding: 1.55rem 1.7rem 1.75rem;
+  text-align: center;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFF9FA 100%);
+}
+
+.gs-promo-title {
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 500;
+  color: var(--ink-charcoal);
+  margin-bottom: 0.5rem;
+}
+
+.gs-promo-desc {
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+  line-height: 1.55;
+  margin-bottom: 1.25rem;
+}
+
+.gs-promo-cta {
+  width: 100%;
+  border-radius: 999px;
+  min-height: 44px;
+}
+
+/* Reusable Login & Register Modals */
+.gs-auth-modal-card {
+  max-width: 440px;
+  padding: 2rem 1.85rem 1.75rem;
+}
+
+.gs-auth-modal-header {
+  text-align: center;
+  margin-bottom: 1.35rem;
+}
+
+.gs-auth-modal-logo {
+  height: 34px;
+  width: auto;
+  margin-bottom: 0.75rem;
+}
+
+.gs-auth-modal-title {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: var(--ink-charcoal);
+  margin-bottom: 0.25rem;
+}
+
+.gs-auth-modal-subtitle {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+  margin-bottom: 0;
+}
+
+.gs-modal-input {
+  border-radius: 10px;
+  min-height: 42px;
+  border-color: var(--border-hairline);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.gs-modal-input:focus {
+  border-color: var(--brand-forest);
+  box-shadow: 0 0 0 3px rgba(36, 74, 59, 0.14);
+}
+
+.gs-pw-wrap {
+  position: relative;
+}
+
+.gs-pw-input {
+  padding-right: 2.65rem;
+}
+
+.gs-pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.6rem;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  padding: 0.25rem 0.35rem;
+}
+
+.gs-pw-toggle:hover {
+  color: var(--ink-charcoal);
+}
+
+.gs-modal-error {
+  background-color: #FDF2F2;
+  border: 1px solid #F3C6C6;
+  color: #8A2C2C;
+  border-radius: 10px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.84rem;
+  font-weight: 500;
+  margin-bottom: 1rem;
+}
+
+.gs-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.15rem 0 0.9rem;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.gs-auth-divider::before,
+.gs-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background-color: var(--border-hairline);
+}
+
+.gs-modal-text-btn {
+  border: none;
+  background: transparent;
+  color: var(--brand-forest);
+  font-weight: 600;
+  padding: 0 0.25rem;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gs-role-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background-color: var(--bg-ivory);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (max-width: 575.98px) {
+  .gs-modal-card {
+    border-radius: 20px;
+  }
+
+  .gs-auth-modal-card {
+    padding: 1.5rem 1.25rem 1.35rem;
+  }
+
+  .gs-promo-media {
+    height: 180px;
+  }
+}
+
+/* Accessibility: respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

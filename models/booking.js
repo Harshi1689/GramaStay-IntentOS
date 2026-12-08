@@ -49,6 +49,16 @@ const bookingSchema = new Schema(
       required: true,
       min: 0,
     },
+    subtotal: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    taxesAndFees: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     totalPrice: {
       type: Number,
       required: true,
@@ -61,8 +71,18 @@ const bookingSchema = new Schema(
     },
     status: {
       type: String,
-      enum: ["confirmed", "cancelled"],
+      enum: ["pending_payment", "confirmed", "payment_failed", "cancelled"],
       default: "confirmed",
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["unpaid", "pending", "paid", "failed", "cancelled"],
+      default: "unpaid",
+    },
+    latestPaymentId: {
+      type: Schema.Types.ObjectId,
+      ref: "PaymentTransaction",
+      default: null,
     },
   },
   {

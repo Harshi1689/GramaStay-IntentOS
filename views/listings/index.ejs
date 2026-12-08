@@ -8,7 +8,7 @@
     <div class="gs-eyebrow">Accommodation Directory</div>
     <h1 class="gs-page-title mb-1">Explore Verified Stays</h1>
     <p class="text-muted mb-0">
-      Showing <strong><%= alllistings.length %></strong> <%= alllistings.length === 1 ? 'property' : 'properties' %> matching your criteria.
+      Showing <strong id="exploreMatchCount"><%= alllistings.length %></strong> <%= alllistings.length === 1 ? 'property' : 'properties' %> matching your criteria.
     </p>
   </div>
   <div class="gs-page-header-actions">
@@ -131,6 +131,24 @@
   </div>
 <% } %>
 
+<% if (typeof categoryTabs !== 'undefined' && categoryTabs.length > 0) { %>
+  <nav class="gs-ab-cat-strip mb-4 border-bottom" id="exploreCategoryStrip" aria-label="Inline category filter">
+    <% const currentCat = aq.propertyType || ''; %>
+    <% categoryTabs.forEach(function(tab) { %>
+      <button
+        type="button"
+        class="gs-ab-cat-item js-explore-cat-btn <%= currentCat === tab.key ? 'is-active' : '' %>"
+        data-category="<%= tab.key %>"
+        data-label="<%= tab.label %>"
+      >
+        <i class="fa-solid <%= tab.icon %>"></i>
+        <span><%= tab.label %></span>
+      </button>
+    <% }); %>
+  </nav>
+<% } %>
+
+<div id="exploreListingsContainer">
 <% if (alllistings.length === 0) { %>
   <% const es = typeof emptyState !== 'undefined' && emptyState ? emptyState : { type: 'restrictive_filters', heading: 'No stays match your preferences', description: 'Try adjusting your price range or removing some amenity filters.', destinations: [] }; %>
   <section class="gs-empty-feedback" aria-live="polite">
@@ -212,9 +230,16 @@
                 <i class="<%= isSavedCard ? 'fa-solid' : 'fa-regular' %> fa-bookmark"></i>
               </button>
             <% } else { %>
-              <a href="/login" class="gs-save-pill" title="Sign in to save stay" aria-label="Sign in to save stay">
+              <button
+                type="button"
+                class="gs-save-pill js-save-toggle"
+                data-listing-id="<%= listing._id %>"
+                data-auth-save="<%= listing._id %>"
+                title="Sign in to save stay"
+                aria-label="Sign in to save stay"
+              >
                 <i class="fa-regular fa-bookmark"></i>
-              </a>
+              </button>
             <% } %>
           </div>
           <div class="gs-stay-body">
@@ -262,3 +287,4 @@
     <button type="button" id="compareClearBtn" class="btn btn-link btn-sm text-light text-decoration-none p-0">Clear</button>
   </div>
 <% } %>
+</div>

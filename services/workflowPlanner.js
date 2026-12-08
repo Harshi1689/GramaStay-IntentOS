@@ -96,6 +96,16 @@ function formatActionStepTitle(act) {
       return p.checkIn && p.checkOut
         ? `Book stay (${p.checkIn} to ${p.checkOut})`
         : "Book selected stay";
+    case "VIEW_BOOKINGS":
+      return "Open your bookings page";
+    case "NAVIGATE_PAGE":
+      return p.pageTitle ? `Navigate to ${p.pageTitle}` : "Navigate to requested page";
+    case "INITIATE_PAYMENT":
+      return "Prepare booking checkout & navigate to Payment";
+    case "RETRIEVE_KNOWLEDGE":
+      return p.location
+        ? `Search knowledge base (${p.location})`
+        : "Retrieve grounded accommodation & policy knowledge";
     case "VIEW_PROPERTY":
       return `Load details for ${
         p.listingTitle

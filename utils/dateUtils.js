@@ -206,36 +206,32 @@ function resolveNaturalDates(text, now = new Date()) {
   const dateTokenPattern =
     "(?:day\\s+after\\s+tomorrow|today|tomorrow|yesterday|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{4}|(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\\s+\\d{1,2}(?:,?\\s*\\d{4})?|\\d{1,2}\\s+(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)(?:,?\\s*\\d{4})?)";
 
-  const checkInMatch = str.match(
-    new RegExp(
-      `\\bcheck[-\\s]?in\\s*(?:on|date|is|:)?\\s*(${dateTokenPattern}|[a-z0-9\\-\\/]+)`,
-      "i"
-    )
-  );
-  const checkOutMatch = str.match(
-    new RegExp(
-      `\\bcheck[-\\s]?out\\s*(?:on|date|is|:)?\\s*(${dateTokenPattern}|[a-z0-9\\-\\/]+)`,
-      "i"
-    )
-  );
+  const extractRoleDate = (rolePattern) => {
+    const rx = new RegExp(
+      `${rolePattern}\\s*(?:on|date|is|:)?\\s*(${dateTokenPattern}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4})`,
+      "ig"
+    );
+    let found = null;
+    for (const m of str.matchAll(rx)) {
+      const raw = (m[1] || "").trim();
+      if (!raw) continue;
+      const parsed = parseSingleDateToken(raw, todayISO);
+      if (parsed && parsed !== "INVALID") {
+        return { matched: true, value: parsed };
+      }
+      if (parsed === "INVALID" || /\d/.test(raw)) {
+        found = { matched: true, value: "INVALID" };
+      }
+    }
+    return found || { matched: false, value: null };
+  };
 
-  let checkIn = null;
-  let checkOut = null;
-  let hasDateExpression = false;
+  const inRes = extractRoleDate("\\bcheck[-\\s]?in");
+  const outRes = extractRoleDate("\\bcheck[-\\s]?out");
 
-  if (checkInMatch) {
-    hasDateExpression = true;
-    const rawIn = checkInMatch[1].trim();
-    const parsedIn = parseSingleDateToken(rawIn, todayISO);
-    checkIn = parsedIn || "INVALID";
-  }
-
-  if (checkOutMatch) {
-    hasDateExpression = true;
-    const rawOut = checkOutMatch[1].trim();
-    const parsedOut = parseSingleDateToken(rawOut, todayISO);
-    checkOut = parsedOut || "INVALID";
-  }
+  let checkIn = inRes.value;
+  let checkOut = outRes.value;
+  let hasDateExpression = inRes.matched || outRes.matched;
 
   // Range pattern: "from today to tomorrow" or "from 2026-12-05 to 2026-12-06"
   if (!checkIn && !checkOut) {

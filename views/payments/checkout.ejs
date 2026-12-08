@@ -1,0 +1,331 @@
+<% layout("/layouts/boilerplate") -%>
+<% block("pageTitle").replace("Checkout & Payment"); %>
+
+<div class="gs-page-header">
+  <div>
+    <div class="gs-eyebrow">Razorpay Test Mode Checkout</div>
+    <h1 class="gs-page-title mb-1">Confirm &amp; Pay for Your Stay</h1>
+    <p class="text-muted mb-0">
+      Review your reservation breakdown and complete payment securely. No card PAN, CVV, or UPI PIN is ever stored on GramaStay servers.
+    </p>
+  </div>
+  <div class="gs-page-header-actions">
+    <span class="gs-status-badge gs-status-requires_clarification">Test Transaction Mode</span>
+    <a href="/bookings" class="gs-btn gs-btn-outline gs-btn-sm">My Bookings</a>
+  </div>
+</div>
+
+<% if (selectionRequired) { %>
+  <section class="gs-empty-feedback">
+    <div class="gs-empty-feedback-top">
+      <div class="d-flex align-items-start gap-3">
+        <span class="gs-empty-icon-wrap" aria-hidden="true">
+          <i class="fa-solid fa-credit-card"></i>
+        </span>
+        <div>
+          <h2 class="gs-empty-title">Select a stay before checkout</h2>
+          <p class="gs-empty-desc">
+            You don't have a pending booking selected yet. Find a homestay or check your saved stays first, then proceed to payment.
+          </p>
+        </div>
+      </div>
+      <span class="gs-status-badge gs-status-action_needed">Action needed</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      <a href="/listings" class="gs-btn gs-btn-primary gs-btn-sm">Explore Stays</a>
+      <a href="/saved" class="gs-btn gs-btn-outline gs-btn-sm">Saved Stays</a>
+      <a href="/intent" class="gs-btn gs-btn-outline gs-btn-sm">Search with IntentOS</a>
+    </div>
+  </section>
+<% } else if (checkoutError) { %>
+  <section class="gs-empty-feedback">
+    <div class="gs-empty-feedback-top">
+      <div class="d-flex align-items-start gap-3">
+        <span class="gs-empty-icon-wrap" aria-hidden="true">
+          <i class="fa-solid fa-calendar-xmark"></i>
+        </span>
+        <div>
+          <h2 class="gs-empty-title">Unable to prepare checkout</h2>
+          <p class="gs-empty-desc"><%= checkoutError %></p>
+        </div>
+      </div>
+      <span class="gs-status-badge gs-status-action_needed">Action needed</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      <% if (listing) { %>
+        <a href="/listings/<%= listing._id %>" class="gs-btn gs-btn-primary gs-btn-sm">View Property</a>
+      <% } %>
+      <a href="/listings" class="gs-btn gs-btn-outline gs-btn-sm">Explore Other Stays</a>
+    </div>
+  </section>
+<% } else if (booking && listing && charges) { %>
+  <div class="row g-4" id="paymentCheckoutRoot" data-booking-id="<%= booking._id %>">
+    <div class="col-lg-7">
+      <!-- Confirmation / Status Banner -->
+      <div id="paymentResultPanel">
+        <% if (booking.status === 'confirmed' && booking.paymentStatus === 'paid') { %>
+          <section class="gs-detail-panel border-success">
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+              <div>
+                <div class="gs-eyebrow mb-1">Test Mode Receipt Verified</div>
+                <h2 class="gs-detail-heading mb-0">Booking Confirmed &amp; Paid</h2>
+              </div>
+              <span class="gs-status-badge gs-status-completed">Confirmed</span>
+            </div>
+            <p class="small text-muted mb-2">
+              Your Razorpay test payment was verified on the backend via HMAC-SHA256 signature.
+            </p>
+            <% const paidTx = (transactions || []).find(t => t.status === 'paid'); %>
+            <% if (paidTx) { %>
+              <div class="small mb-3">
+                <strong>Transaction ID:</strong> <code><%= paidTx.razorpayPaymentId %></code> &middot;
+                <strong>Order ID:</strong> <code><%= paidTx.razorpayOrderId %></code> &middot;
+                <strong>Method:</strong> <%= paidTx.methodLabel || paidTx.paymentMethod %>
+              </div>
+            <% } %>
+            <div class="d-flex flex-wrap gap-2">
+              <a href="/bookings" class="gs-btn gs-btn-primary gs-btn-sm">Go to My Bookings</a>
+              <a href="/listings/<%= listing._id %>" class="gs-btn gs-btn-outline gs-btn-sm">Inspect Stay</a>
+            </div>
+          </section>
+        <% } %>
+      </div>
+
+      <!-- Trip Details -->
+      <section class="gs-detail-panel">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="gs-detail-heading mb-0">Your Trip Details</h2>
+          <span class="gs-tag">Ref: <code><%= booking.referenceCode %></code></span>
+        </div>
+        <div class="row g-3 small">
+          <div class="col-sm-4">
+            <div class="text-muted">Check-in</div>
+            <div class="fw-semibold"><%= booking.checkIn %> (1:00 PM)</div>
+          </div>
+          <div class="col-sm-4">
+            <div class="text-muted">Check-out</div>
+            <div class="fw-semibold"><%= booking.checkOut %> (11:00 AM)</div>
+          </div>
+          <div class="col-sm-4">
+            <div class="text-muted">Guests</div>
+            <div class="fw-semibold"><%= booking.guests %> <%= booking.guests === 1 ? 'guest' : 'guests' %></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Payment Method Selector (Razorpay Test Mode Checkout) -->
+      <% if (booking.status !== 'confirmed' || booking.paymentStatus !== 'paid') { %>
+        <section class="gs-detail-panel" id="paymentMethodSection">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h2 class="gs-detail-heading mb-0">Choose Payment Method</h2>
+              <div class="small text-muted">Processed securely via Razorpay Test Mode Checkout</div>
+            </div>
+            <span class="gs-tag"><i class="fa-solid fa-lock me-1"></i>256-bit TLS &middot; Test Mode</span>
+          </div>
+
+          <div class="gs-pay-method-tabs" role="tablist" aria-label="Payment Methods">
+            <button type="button" class="gs-pay-tab is-active js-pay-method-tab" data-method="upi">
+              <i class="fa-solid fa-qrcode"></i>
+              <span>UPI</span>
+            </button>
+            <button type="button" class="gs-pay-tab js-pay-method-tab" data-method="credit_card">
+              <i class="fa-regular fa-credit-card"></i>
+              <span>Credit Card</span>
+            </button>
+            <button type="button" class="gs-pay-tab js-pay-method-tab" data-method="debit_card">
+              <i class="fa-solid fa-credit-card"></i>
+              <span>Debit Card</span>
+            </button>
+            <button type="button" class="gs-pay-tab js-pay-method-tab" data-method="netbanking">
+              <i class="fa-solid fa-building-columns"></i>
+              <span>Net Banking</span>
+            </button>
+            <button type="button" class="gs-pay-tab js-pay-method-tab" data-method="wallet">
+              <i class="fa-solid fa-wallet"></i>
+              <span>Wallets</span>
+            </button>
+          </div>
+
+          <div class="gs-pay-method-body mt-3">
+            <div class="js-pay-pane" data-pane="upi">
+              <div class="fw-semibold mb-2">Pay instantly via UPI (Google Pay, PhonePe, Paytm or UPI QR)</div>
+              <p class="small text-muted mb-3">
+                Select your preferred UPI app. Razorpay Checkout handles UPI ID / QR verification without exposing your UPI PIN to GramaStay.
+              </p>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="gs-chip js-sub-option is-selected" data-label="UPI · Google Pay">Google Pay</button>
+                <button type="button" class="gs-chip js-sub-option" data-label="UPI · PhonePe">PhonePe</button>
+                <button type="button" class="gs-chip js-sub-option" data-label="UPI · Paytm">Paytm</button>
+                <button type="button" class="gs-chip js-sub-option" data-label="UPI · QR Code">Scan UPI QR</button>
+              </div>
+            </div>
+
+            <div class="js-pay-pane d-none" data-pane="credit_card">
+              <div class="fw-semibold mb-2">Credit Card (Visa, Mastercard, RuPay)</div>
+              <p class="small text-muted mb-2">
+                Cardholder name, card number, expiry date, and CVV are entered exclusively inside Razorpay's hosted PCI-compliant checkout window after clicking Pay below.
+              </p>
+              <div class="small text-muted"><i class="fa-solid fa-shield-halved me-1 text-success"></i>Card digits and CVV are never transmitted to or stored on GramaStay.</div>
+            </div>
+
+            <div class="js-pay-pane d-none" data-pane="debit_card">
+              <div class="fw-semibold mb-2">Debit Card (Visa, Mastercard, RuPay, Maestro)</div>
+              <p class="small text-muted mb-2">
+                Debit card credentials and OTP authentication run directly through Razorpay's secure checkout frame.
+              </p>
+              <div class="small text-muted"><i class="fa-solid fa-shield-halved me-1 text-success"></i>Zero sensitive card data stored in MongoDB.</div>
+            </div>
+
+            <div class="js-pay-pane d-none" data-pane="netbanking">
+              <label for="netbankingBankSelect" class="form-label small fw-semibold">Select Bank for Razorpay Net Banking</label>
+              <select id="netbankingBankSelect" class="form-select mb-2">
+                <option value="Net Banking · HDFC Bank">HDFC Bank</option>
+                <option value="Net Banking · ICICI Bank">ICICI Bank</option>
+                <option value="Net Banking · State Bank of India">State Bank of India (SBI)</option>
+                <option value="Net Banking · Axis Bank">Axis Bank</option>
+                <option value="Net Banking · Kotak Mahindra Bank">Kotak Mahindra Bank</option>
+              </select>
+              <div class="small text-muted">You will authorize inside Razorpay's bank test gateway.</div>
+            </div>
+
+            <div class="js-pay-pane d-none" data-pane="wallet">
+              <div class="fw-semibold mb-2">Supported Digital Wallets</div>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="gs-chip js-sub-option is-selected" data-label="Wallet · Amazon Pay">Amazon Pay</button>
+                <button type="button" class="gs-chip js-sub-option" data-label="Wallet · PhonePe Wallet">PhonePe Wallet</button>
+                <button type="button" class="gs-chip js-sub-option" data-label="Wallet · Mobikwik">Mobikwik</button>
+                <button type="button" class="gs-chip js-sub-option" data-label="Wallet · Freecharge">Freecharge</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="alert alert-light border small mt-3 mb-3">
+            <strong>Test Mode Notice:</strong> This is a simulated <strong>Test Transaction</strong> via Razorpay Test Mode (no real money is charged). Live production processing requires merchant KYC verification and standard gateway transaction fees.
+          </div>
+
+          <button type="button" id="initiateRazorpayBtn" class="gs-btn gs-btn-primary w-100">
+            Pay &#8377;<%= charges.totalPayable.toLocaleString("en-IN") %> Securely (Test Mode)
+          </button>
+        </section>
+      <% } %>
+
+      <!-- Transaction Audit Trail for This Booking -->
+      <% if (transactions && transactions.length > 0) { %>
+        <section class="gs-detail-panel">
+          <h2 class="gs-detail-heading">Payment Attempts</h2>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle small mb-0">
+              <thead>
+                <tr>
+                  <th>Order ID</th>
+                  <th>Method</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% transactions.forEach(function(tx) { %>
+                  <tr>
+                    <td><code><%= tx.razorpayOrderId %></code></td>
+                    <td><%= tx.methodLabel || tx.paymentMethod %></td>
+                    <td>&#8377;<%= Number(tx.amount).toLocaleString("en-IN") %></td>
+                    <td><span class="gs-status-badge gs-status-<%= tx.status === 'paid' ? 'completed' : tx.status === 'failed' ? 'failed' : 'requires_clarification' %>"><%= tx.status %></span></td>
+                  </tr>
+                <% }); %>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      <% } %>
+    </div>
+
+    <!-- Sticky Right Column: Property & Price Breakdown -->
+    <div class="col-lg-5">
+      <aside class="gs-booking-card">
+        <div class="d-flex gap-3 pb-3 mb-3 border-bottom align-items-center">
+          <img
+            src="<%= listing.image?.url || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800' %>"
+            alt="<%= listing.title %>"
+            class="rounded"
+            style="width: 96px; height: 76px; object-fit: cover; flex-shrink: 0;"
+            onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800';"
+          >
+          <div>
+            <div class="small fw-semibold" style="color: var(--brand-forest);"><%= listing.location %><%= listing.state ? `, ${listing.state}` : '' %></div>
+            <div class="fw-semibold"><%= listing.title %></div>
+            <div class="small text-muted text-capitalize"><%= listing.propertyType || 'homestay' %></div>
+          </div>
+        </div>
+
+        <h2 class="gs-detail-heading mb-3">Price Breakdown</h2>
+        <div class="d-flex justify-content-between small mb-2">
+          <span>&#8377;<%= charges.pricePerNight.toLocaleString("en-IN") %> &times; <%= charges.nights %> <%= charges.nights === 1 ? 'night' : 'nights' %></span>
+          <span>&#8377;<%= charges.subtotal.toLocaleString("en-IN") %></span>
+        </div>
+        <div class="d-flex justify-content-between small mb-3">
+          <span>Taxes &amp; GST hospitality fee (12%)</span>
+          <span>&#8377;<%= charges.taxesAndFees.toLocaleString("en-IN") %></span>
+        </div>
+        <div class="d-flex justify-content-between fw-bold border-top pt-3 mb-3">
+          <span>Total Payable (<%= charges.currency %>)</span>
+          <span>&#8377;<%= charges.totalPayable.toLocaleString("en-IN") %></span>
+        </div>
+        <div class="small text-muted border-top pt-3">
+          <strong>Cancellation Policy:</strong> Free 100% cancellation up to 48 hours before check-in.
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Razorpay Test Mode Hosted Sandbox Modal (used when RAZORPAY_KEY_ID is not set) -->
+  <div class="modal fade" id="razorpaySandboxModal" tabindex="-1" aria-labelledby="rzpSandboxTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <div class="gs-eyebrow mb-0">Razorpay Test Mode Gateway</div>
+            <h5 class="modal-title fw-semibold" id="rzpSandboxTitle">GramaStay Checkout</h5>
+          </div>
+          <button type="button" class="btn-close" id="rzpCloseModalBtn" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="p-3 rounded bg-light border mb-3 small">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="text-muted">Order ID</span>
+              <code id="sandboxOrderId">—</code>
+            </div>
+            <div class="d-flex justify-content-between mb-1">
+              <span class="text-muted">Method</span>
+              <span id="sandboxMethodLabel" class="fw-semibold">—</span>
+            </div>
+            <div class="d-flex justify-content-between">
+              <span class="text-muted">Test Payable Amount</span>
+              <strong id="sandboxAmountLabel">—</strong>
+            </div>
+          </div>
+          <p class="small text-muted mb-3">
+            Test Mode Simulator: choose an outcome to verify backend HMAC-SHA256 signature verification, booking confirmation, failure handling, and duplicate protection.
+          </p>
+          <div class="d-grid gap-2">
+            <button type="button" id="sandboxSuccessBtn" class="gs-btn gs-btn-primary">
+              Complete Successful Test Payment
+            </button>
+            <button type="button" id="sandboxFailBtn" class="gs-btn gs-btn-outline">
+              Simulate Bank Decline / Failed Payment
+            </button>
+            <button type="button" id="sandboxCancelBtn" class="btn btn-link btn-sm text-muted">
+              Cancel Payment
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script id="razorpayCheckoutConfig" type="application/json"><%- JSON.stringify(razorpayPublicConfig).replace(/</g, '\\u003c') %></script>
+  <% if (razorpayPublicConfig.hasMerchantKeys) { %>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <% } %>
+  <script src="/js/payment-checkout.js"></script>
+<% } %>

@@ -1,7 +1,8 @@
 const { PROPERTY_TYPES, KNOWN_AMENITIES } = require("../models/listing");
 const { INTENT_TYPES } = require("../models/intentLog");
-const { GEMINI_API_KEY, OPENAI_API_KEY, LLM_MODEL } = require("../config/env");
 const { resolveNaturalDates } = require("../utils/dateUtils");
+const { resolveNavigationIntent } = require("./navigationService");
+const { isInformationalRagQuery } = require("./localNlp");
 const {
   SELECTION_MODES,
   SORT_MODES,
@@ -36,11 +37,11 @@ const AMENITY_PATTERNS = [
   { key: "kitchen", regex: /\b(kitchen|kitchenette|cooking)\b/i },
   { key: "ac", regex: /\b(ac|air\s*condition(ing|ed)?)\b/i },
   { key: "garden", regex: /\b(garden|lawn|courtyard)\b/i },
-  { key: "mountain-view", regex: /\b(mountain|hill|valley)\s*view\b/i },
+  { key: "mountain-view", regex: /\b(mountain|hill|valley)[\s-]+views?\b/i },
   { key: "pet-friendly", regex: /\b(pet[\s-]?friendly|pets?\s+allowed|dog)\b/i },
   { key: "workspace", regex: /\b(workspace|work\s*desk|remote\s*work)\b/i },
   { key: "bonfire", regex: /\b(bonfire|campfire|fireplace)\b/i },
-  { key: "lake-view", regex: /\b(lake|backwater|river)\s*view\b/i },
+  { key: "lake-view", regex: /\b(lake|backwater|river)[\s-]+views?\b/i },
   { key: "pool", regex: /\b(pool|swimming\s*pool)\b/i },
 ];
 
@@ -237,7 +238,7 @@ function extractListingDraftFields(rawText, dateResolution = null) {
     }
   }
 
-  const ams = extractAmenities(str);
+  const ams = AMENITY_PATTERNS.filter((p) => p.regex.test(str)).map((p) => p.key);
   if (ams.length > 0) draft.amenities = ams;
 
   if (dateResolution?.valid && dateResolution.checkIn && dateResolution.checkOut) {
@@ -458,7 +459,7 @@ function enrichAndValidatePlan(plan, rawPrompt, dateResolution, options = {}, co
 }
 
 /**
- * Deterministic multi-action parser & fallback when Gemini AI is unavailable.
+ * Deterministic + Local NLP multi-action parser (zero external AI API keys required).
  */
 function deterministicParseIntent(
   rawPrompt,
@@ -1031,233 +1032,6 @@ function deterministicParseIntent(
   };
 }
 
-function buildGeminiSystemPrompt(conversationContext, dateResolution) {
-  const ctxLines = [];
-  if (dateResolution?.todayISO) {
-    ctxLines.push(
-      `Current date in Asia/Kolkata: ${dateResolution.todayISO}. Resolve "today" as ${dateResolution.todayISO} and "tomorrow" as ${
-        resolveNaturalDates("tomorrow", new Date(`${dateResolution.todayISO}T06:00:00Z`)).checkIn
-      }.`
-    );
-  }
-  if (conversationContext?.lastLocation) {
-    ctxLines.push(`Last active destination: ${conversationContext.lastLocation}`);
-  }
-  if (
-    Array.isArray(conversationContext?.lastListingsSummary) &&
-    conversationContext.lastListingsSummary.length > 0
-  ) {
-    ctxLines.push(
-      `Recent working set from previous turn (ordered): ${JSON.stringify(
-        conversationContext.lastListingsSummary
-      )}`
-    );
-  }
-  if (conversationContext?.lastSelectedTitle) {
-    ctxLines.push(
-      `Last focused property: ${conversationContext.lastSelectedTitle} (${conversationContext.lastSelectedId || ""})`
-    );
-  }
-
-  return `You are the intent-planning engine for GramaStay IntentOS (a rural homestay discovery & booking platform in India).
-Convert the user's natural-language objective into a strictly valid JSON multi-action dependency graph.
-
-Allowlisted actions ONLY:
-${JSON.stringify(INTENT_TYPES)}
-
-Parameter schema per action:
-- SEARCH_LISTINGS / FILTER_LISTINGS: { location?: string, maxPricePerNight?: number, minPrice?: number, guests?: integer, limit?: integer, propertyType?: one of ${JSON.stringify(PROPERTY_TYPES)}, amenities?: subset of ${JSON.stringify(KNOWN_AMENITIES)}, sort?: one of ${JSON.stringify(SORT_MODES)}, checkIn?: "YYYY-MM-DD", checkOut?: "YYYY-MM-DD", q?: string }
-- CHECK_AVAILABILITY: { location?: string, guests?: integer, checkIn: "YYYY-MM-DD", checkOut: "YYYY-MM-DD", listingId?: string }
-- RANK_LISTINGS: { sort?: one of ${JSON.stringify(SORT_MODES)}, limit?: integer }
-- COMPARE_PROPERTIES: { compareBy?: subset of ["price","amenities","rating","location"], limit?: integer, location?: string, checkIn?: "YYYY-MM-DD", checkOut?: "YYYY-MM-DD" }
-- SAVE_PROPERTY / UNSAVE_PROPERTY / VIEW_PROPERTY: { selection?: one of ${JSON.stringify(SELECTION_MODES)}, listingId?: 24-hex string, listingTitle?: string } (ONLY include selection if the user explicitly asked for cheapest/highest_rated/first/etc.; if they wrote "the selected homestay" without picking one, omit selection)
-- SHOW_BOOKING_SUMMARY / BOOK_STAY: { checkIn?: "YYYY-MM-DD", checkOut?: "YYYY-MM-DD", guests?: integer, listingId?: 24-hex string, listingTitle?: string, selection?: one of ${JSON.stringify(SELECTION_MODES)} }
-- CREATE_LISTING: { title?: string, description?: string, imageUrl?: string, price?: number, propertyType?: one of ${JSON.stringify(PROPERTY_TYPES)}, maxGuests?: integer, location?: string, state?: string, country?: string, amenities?: subset of ${JSON.stringify(KNOWN_AMENITIES)}, hostName?: string, houseRules?: string[], checkIn?: "YYYY-MM-DD", checkOut?: "YYYY-MM-DD" }
-- VIEW_SAVED_PROPERTIES, UPDATE_LISTING, DELETE_LISTING, DIAGNOSE_LISTING, VIEW_HISTORY, CLARIFY_REQUEST, UNKNOWN_INTENT: { listingId?: string, listingTitle?: string, reason?: string }
-
-Rules:
-1. Decompose compound goals into ordered actions in actions[] with unique ids ("step_1", "step_2", ...) and explicit dependsOn[].
-2. Always include CHECK_AVAILABILITY when dates or booking are requested for staying/searching — NEVER add CHECK_AVAILABILITY or BOOK_STAY to a CREATE_LISTING request. Include SHOW_BOOKING_SUMMARY before BOOK_STAY.
-3. Convert all dates to YYYY-MM-DD using the Asia/Kolkata current date provided below.
-4. If the user sends an underspecified search request with NO destination, NO budget, NO guests, NO propertyType, NO amenities, and NO active context, use CLARIFY_REQUEST.
-5. If the request asks for an unsupported/non-accommodation capability, use UNKNOWN_INTENT.
-6. Output ONLY valid JSON matching:
-{
-  "objective": "concise summary of full user goal",
-  "confidence": number 0..1,
-  "clarificationQuestion": string | null,
-  "actions": [
-    { "id": "step_1", "action": "...", "parameters": {...}, "dependsOn": [] }
-  ]
-}
-${ctxLines.length > 0 ? `\nContext:\n${ctxLines.join("\n")}` : ""}`;
-}
-
-async function callGeminiModel(model, systemPrompt, rawPrompt, signal) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal,
-    body: JSON.stringify({
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: `${systemPrompt}\n\nUser request: ${rawPrompt}` }],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.1,
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    const err = new Error(
-      `Gemini HTTP ${res.status}${errText ? `: ${errText.slice(0, 180)}` : ""}`
-    );
-    err.httpStatus = res.status;
-    throw err;
-  }
-
-  const json = await res.json();
-  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
-    throw new Error("Gemini returned empty candidate text");
-  }
-
-  const cleanedText = String(text)
-    .trim()
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```$/i, "")
-    .trim();
-
-  const parsedJson = JSON.parse(cleanedText);
-  return validateActionPlan(parsedJson, rawPrompt);
-}
-
-async function tryLLMParse(rawPrompt, conversationContext, dateResolution, options) {
-  const systemInstruction = buildGeminiSystemPrompt(
-    conversationContext,
-    dateResolution
-  );
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10000);
-
-  try {
-    if (GEMINI_API_KEY) {
-      const candidateModels = [
-        ...new Set(
-          [
-            LLM_MODEL || "gemini-3.5-flash-lite",
-            "gemini-3.5-flash-lite",
-            "gemini-3.5-flash",
-          ].filter(Boolean)
-        ),
-      ];
-
-      let lastErr = null;
-      for (const model of candidateModels) {
-        try {
-          const validated = await callGeminiModel(
-            model,
-            systemInstruction,
-            rawPrompt,
-            controller.signal
-          );
-          const enriched =
-            validated.actions[0]?.action === "CLARIFY_REQUEST" ||
-            validated.actions[0]?.action === "UNKNOWN_INTENT"
-              ? validated
-              : enrichAndValidatePlan(
-                  validated,
-                  rawPrompt,
-                  dateResolution,
-                  options,
-                  conversationContext
-                );
-
-          return {
-            ...enriched,
-            dateResolution,
-            parserSource: "gemini",
-            llmInfo: {
-              provider: "gemini",
-              model,
-              attempted: true,
-              fallbackReason: null,
-            },
-          };
-        } catch (err) {
-          lastErr = err;
-          if (err.httpStatus !== 404 && err.httpStatus !== 503) {
-            throw err;
-          }
-        }
-      }
-      if (lastErr) throw lastErr;
-    }
-
-    if (OPENAI_API_KEY) {
-      const model = LLM_MODEL || "gpt-4o-mini";
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${OPENAI_API_KEY}`,
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          temperature: 0.1,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: systemInstruction },
-            { role: "user", content: rawPrompt },
-          ],
-        }),
-      });
-      if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
-      const json = await res.json();
-      const text = json?.choices?.[0]?.message?.content;
-      if (!text) throw new Error("Empty OpenAI response");
-      const validated = validateActionPlan(JSON.parse(text), rawPrompt);
-      const enriched =
-        validated.actions[0]?.action === "CLARIFY_REQUEST" ||
-        validated.actions[0]?.action === "UNKNOWN_INTENT"
-          ? validated
-          : enrichAndValidatePlan(
-              validated,
-              rawPrompt,
-              dateResolution,
-              options,
-              conversationContext
-            );
-      return {
-        ...enriched,
-        dateResolution,
-        parserSource: "openai",
-        llmInfo: {
-          provider: "openai",
-          model,
-          attempted: true,
-          fallbackReason: null,
-        },
-      };
-    }
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  return null;
-}
-
 async function parseIntent(rawPrompt, conversationContext = null, options = {}) {
   const cleanPrompt = rawPrompt ? String(rawPrompt).trim() : "";
   const dateResolution = resolveNaturalDates(
@@ -1270,30 +1044,90 @@ async function parseIntent(rawPrompt, conversationContext = null, options = {}) 
     return deterministicParseIntent(cleanPrompt, conversationContext, options);
   }
 
-  const hasLLMKey = Boolean(GEMINI_API_KEY || OPENAI_API_KEY);
-  if (hasLLMKey && cleanPrompt && !options.forceDeterministic) {
-    try {
-      const llmResult = await tryLLMParse(
-        cleanPrompt,
-        conversationContext,
-        dateResolution,
-        options
+  // Centralized Natural-Language Navigation & Checkout routing (Local NLP)
+  if (cleanPrompt && !options.forceDeterministic) {
+    const navMatch = resolveNavigationIntent(cleanPrompt);
+    if (navMatch.matched) {
+      const checkIn = dateResolution.valid ? dateResolution.checkIn : null;
+      const checkOut = dateResolution.valid ? dateResolution.checkOut : null;
+      const selectedId =
+        options.selectedListingId && /^[a-f0-9]{24}$/i.test(options.selectedListingId)
+          ? options.selectedListingId
+          : extractListingId(cleanPrompt);
+      const guestMatch = cleanPrompt.match(/(\d+)\s*(?:guests?|people|persons?)/i);
+
+      const navPlan = validateActionPlan(
+        {
+          objective: navMatch.pageTitle
+            ? `Navigate to ${navMatch.pageTitle}`
+            : `Execute ${navMatch.action}`,
+          actions: [
+            {
+              id: "step_1",
+              action: navMatch.action,
+              parameters: {
+                targetUrl: navMatch.targetUrl,
+                routeKey: navMatch.key,
+                pageTitle: navMatch.pageTitle,
+                ...(selectedId ? { listingId: selectedId } : {}),
+                ...(checkIn ? { checkIn } : {}),
+                ...(checkOut ? { checkOut } : {}),
+                ...(guestMatch ? { guests: Number(guestMatch[1]) } : {}),
+              },
+              dependsOn: [],
+            },
+          ],
+          confidence: navMatch.confidence || 0.92,
+          clarificationQuestion: null,
+        },
+        cleanPrompt
       );
-      if (llmResult) return llmResult;
-    } catch (err) {
-      const fallback = deterministicParseIntent(
-        cleanPrompt,
-        conversationContext,
-        options
-      );
+
       return {
-        ...fallback,
-        parserSource: "deterministic_fallback",
+        ...navPlan,
+        dateResolution,
+        parserSource: "local_nlp",
         llmInfo: {
-          provider: GEMINI_API_KEY ? "gemini" : "openai",
-          model: LLM_MODEL || "gemini-3.5-flash-lite",
-          attempted: true,
-          fallbackReason: err.message || "LLM request failed",
+          provider: "local_nlp",
+          model: "gramastay-intent-classifier-v2",
+          attempted: false,
+          fallbackReason: null,
+        },
+      };
+    }
+
+    // Local Vector RAG for factual accommodation, policy, amenity & FAQ queries
+    if (isInformationalRagQuery(cleanPrompt)) {
+      const loc = extractLocation(cleanPrompt);
+      const ragPlan = validateActionPlan(
+        {
+          objective: "Answer query using Local Vector RAG knowledge base",
+          actions: [
+            {
+              id: "step_1",
+              action: "RETRIEVE_KNOWLEDGE",
+              parameters: {
+                query: cleanPrompt,
+                ...(loc ? { location: loc } : {}),
+              },
+              dependsOn: [],
+            },
+          ],
+          confidence: 0.9,
+          clarificationQuestion: null,
+        },
+        cleanPrompt
+      );
+
+      return {
+        ...ragPlan,
+        dateResolution,
+        parserSource: "local_rag",
+        llmInfo: {
+          provider: "local_rag",
+          model: "local-256d-cosine-rag",
+          attempted: false,
+          fallbackReason: null,
         },
       };
     }

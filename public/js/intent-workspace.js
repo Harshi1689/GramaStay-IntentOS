@@ -26,19 +26,17 @@
     return String(status || "pending").replace(/_/g, " ");
   }
 
-  function formatParserBadge(parserSource, llmInfo) {
-    if (parserSource === "gemini") {
-      const modelName = llmInfo?.model ? ` (${llmInfo.model})` : "";
-      return `<span class="gs-status-badge gs-status-completed">Gemini AI${escapeHtml(modelName)}</span>`;
+  function formatParserBadge(parserSource) {
+    if (parserSource === "local_rag") {
+      return `<span class="gs-status-badge gs-status-completed">Local Vector RAG</span>`;
     }
-    if (parserSource === "openai") {
-      const modelName = llmInfo?.model ? ` (${llmInfo.model})` : "";
-      return `<span class="gs-status-badge gs-status-completed">OpenAI${escapeHtml(modelName)}</span>`;
+    if (parserSource === "local_nlp") {
+      return `<span class="gs-status-badge gs-status-completed">Local NLP Router</span>`;
     }
     if (parserSource === "deterministic_fallback") {
       return `<span class="gs-status-badge gs-status-partial">Deterministic Fallback</span>`;
     }
-    return `<span class="gs-status-badge gs-status-pending">Deterministic Parser</span>`;
+    return `<span class="gs-status-badge gs-status-completed">Local Deterministic Engine</span>`;
   }
 
   function renderConstraintTags(params = {}) {
@@ -241,6 +239,12 @@
             >
               Confirm &amp; Book Stay (&#8377;${Number(bookingConfirmationPayload.totalPrice).toLocaleString("en-IN")})
             </button>
+            <a
+              href="/payment?listingId=${escapeHtml(bookingConfirmationPayload.listingId)}&checkIn=${escapeHtml(bookingConfirmationPayload.checkIn)}&checkOut=${escapeHtml(bookingConfirmationPayload.checkOut)}&guests=${escapeHtml(bookingConfirmationPayload.guests)}"
+              class="gs-btn gs-btn-outline gs-btn-sm"
+            >
+              Proceed to Payment
+            </a>
             <a href="/listings/${escapeHtml(bookingConfirmationPayload.listingId)}" class="gs-btn gs-btn-outline gs-btn-sm">
               Inspect Property
             </a>
@@ -720,6 +724,44 @@
     `;
   }
 
+  function renderRagAnswerPanel(ragAnswer) {
+    if (!ragAnswer || !ragAnswer.answer) return "";
+    return `
+      <section class="gs-detail-panel border-success-subtle">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <div class="gs-eyebrow mb-1">Local Vector RAG Knowledge Answer</div>
+            <h2 class="gs-detail-heading mb-0">${escapeHtml(ragAnswer.query)}</h2>
+          </div>
+          <span class="gs-status-badge gs-status-completed">Grounded Answer</span>
+        </div>
+        <div class="gs-readable-copy mb-3" style="white-space: pre-line;">${escapeHtml(ragAnswer.answer)}</div>
+        ${
+          Array.isArray(ragAnswer.sources) && ragAnswer.sources.length > 0
+            ? `
+          <div class="gs-eyebrow mb-2">Retrieved Sources</div>
+          <div class="d-grid gap-2">
+            ${ragAnswer.sources
+              .map(
+                (src) => `
+              <div class="gs-rag-source-card d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                  <div class="fw-semibold small">${escapeHtml(src.title)}</div>
+                  <div class="small text-muted">${escapeHtml(src.sourceType.replace(/_/g, " "))}${src.location ? ` &middot; ${escapeHtml(src.location)}` : ""} &middot; Relevance ${Math.round((src.score || 0) * 100)}%</div>
+                </div>
+                ${src.url ? `<a href="${escapeHtml(src.url)}" class="gs-btn gs-btn-outline gs-btn-sm">Open</a>` : ""}
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        `
+            : ""
+        }
+      </section>
+    `;
+  }
+
   function renderAdaptiveOutput(exec) {
     const er = exec.executionResult || {};
     const ver = exec.verification || { checks: [] };
@@ -734,6 +776,27 @@
     }
 
     const panels = [];
+
+    if (er.redirectTo) {
+      panels.push(`
+        <section class="gs-detail-panel border-success-subtle">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+              <div class="gs-eyebrow mb-1">Natural-Language Navigation</div>
+              <h2 class="gs-detail-heading mb-1">Opening ${escapeHtml(er.actionLink?.label || er.redirectTo)}</h2>
+              <p class="small text-muted mb-0">Navigating automatically to <code>${escapeHtml(er.redirectTo)}</code>...</p>
+            </div>
+            <a href="${escapeHtml(er.redirectTo)}" class="gs-btn gs-btn-primary gs-btn-sm">
+              Continue Now
+            </a>
+          </div>
+        </section>
+      `);
+    }
+
+    if (er.ragAnswer) {
+      panels.push(renderRagAnswerPanel(er.ragAnswer));
+    }
 
     if (er.listingDraft) {
       panels.push(renderListingDraftCard(er.listingDraft, er.actionLink));
@@ -858,7 +921,9 @@
       <div class="d-flex flex-wrap gap-2 mt-3">
         ${
           er.actionLink
-            ? `<a href="${escapeHtml(er.actionLink.href)}" class="gs-btn gs-btn-primary gs-btn-sm">${escapeHtml(er.actionLink.label)}</a>`
+            ? er.actionLink.href.startsWith("/login")
+              ? `<button type="button" class="gs-btn gs-btn-primary gs-btn-sm js-ws-auth-resume" data-prompt="${escapeHtml(exec.rawPrompt)}">${escapeHtml(er.actionLink.label)}</button>`
+              : `<a href="${escapeHtml(er.actionLink.href)}" class="gs-btn gs-btn-primary gs-btn-sm">${escapeHtml(er.actionLink.label)}</a>`
             : ""
         }
         ${(er.recoveryActions || [])
@@ -1104,6 +1169,13 @@
       );
       statusText.textContent = statusMeta.label;
       await refreshRecentHistory();
+      if (execData.executionResult?.requiresAuthRedirect && window.GramaStayAuthModal && !window.GRAMASTAY_USER) {
+        const dest = execData.executionResult.intendedDestination || "/";
+        window.GramaStayAuthModal.openLogin({ type: "navigate", href: dest });
+      } else if (execData.executionResult?.redirectTo) {
+        statusText.textContent = `Opening ${execData.executionResult.redirectTo}...`;
+        window.location.assign(execData.executionResult.redirectTo);
+      }
     } catch (err) {
       console.error("[IntentOS] Search/execution error:", err);
       outputRoot.innerHTML = renderServerErrorCard();
@@ -1168,11 +1240,30 @@
       });
     });
 
+    outputRoot.querySelectorAll(".js-ws-auth-resume").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = btn.getAttribute("data-prompt");
+        if (window.GramaStayAuthModal && !window.GRAMASTAY_USER) {
+          window.GramaStayAuthModal.openLogin({
+            callback: () => p && runExecute(p),
+          });
+        } else if (p) {
+          runExecute(p);
+        }
+      });
+    });
+
     const confirmBookingBtn = document.getElementById("confirmBookingBtn");
     if (confirmBookingBtn) {
       confirmBookingBtn.addEventListener("click", () => {
         const p = confirmBookingBtn.getAttribute("data-prompt");
         const listingId = confirmBookingBtn.getAttribute("data-listing-id");
+        if (!window.GRAMASTAY_USER && window.GramaStayAuthModal) {
+          window.GramaStayAuthModal.openLogin({
+            callback: () => runExecute(p, { confirmed: true, selectedListingId: listingId }),
+          });
+          return;
+        }
         runExecute(p, { confirmed: true, selectedListingId: listingId });
       });
     }
@@ -1251,6 +1342,9 @@
           initialExec.executionResult?.searchFeedback
         );
         statusText.textContent = statusMeta.label;
+        if (initialExec.executionResult?.redirectTo) {
+          window.location.assign(initialExec.executionResult.redirectTo);
+        }
       }
     } catch (_) {}
   }

@@ -3,6 +3,8 @@ const Listing = require("../models/listing");
 const User = require("../models/user");
 const Enquiry = require("../models/enquiry");
 const IntentLog = require("../models/intentLog");
+const { getTodayInTimezone, validateCheckInOut } = require("../utils/dateUtils");
+const { annotateAndFilterAvailability } = require("../services/availabilityService");
 const { PROPERTY_TYPES, KNOWN_AMENITIES } = require("../models/listing");
 const ExpressError = require("../utils/ExpressError");
 const {
@@ -29,6 +31,34 @@ async function queryListings(rawQuery) {
 
   const results = await dbQuery.exec();
   return { results, filter, sortOption, limit, normalizedAmenities };
+}
+
+const ALLOWED_ACCOMMODATION_CATEGORIES = [
+  { key: "homestay", label: "Homestays", icon: "fa-house-chimney" },
+  { key: "villa", label: "Villas", icon: "fa-building" },
+  { key: "resort", label: "Resorts", icon: "fa-hotel" },
+  { key: "apartment", label: "Apartments", icon: "fa-city" },
+  { key: "guest-house", label: "Guest Houses", icon: "fa-house-user" },
+  { key: "heritage", label: "Heritage", icon: "fa-landmark" },
+  { key: "eco-lodge", label: "Eco-Lodges", icon: "fa-leaf" },
+];
+
+async function getSupportedCategoryTabs() {
+  const countsAgg = await Listing.aggregate([
+    { $match: { isAvailable: true } },
+    { $group: { _id: "$propertyType", count: { $sum: 1 } } },
+  ]);
+  const countMap = new Map(countsAgg.map((row) => [row._id, row.count]));
+  const totalCount = countsAgg.reduce((sum, r) => sum + r.count, 0);
+
+  const tabs = [{ key: "", label: "All Stays", icon: "fa-border-all", count: totalCount }];
+  for (const cat of ALLOWED_ACCOMMODATION_CATEGORIES) {
+    const count = countMap.get(cat.key) || 0;
+    if (count > 0) {
+      tabs.push({ ...cat, count });
+    }
+  }
+  return tabs;
 }
 
 async function getDestinationSummaries(limit = 8) {
@@ -63,12 +93,13 @@ async function getDestinationSummaries(limit = 8) {
 // ---------- SSR Controllers ----------
 
 exports.renderHome = async (req, res) => {
-  const [featuredListings, destinations, statsAgg] = await Promise.all([
-    Listing.find({ isAvailable: true, featured: true })
-      .sort({ rating: -1, price: 1 })
-      .limit(6)
+  const [featuredListings, allDestinations, categoryTabs, statsAgg] = await Promise.all([
+    Listing.find({ isAvailable: true })
+      .sort({ featured: -1, rating: -1, price: 1 })
+      .limit(8)
       .exec(),
-    getDestinationSummaries(6),
+    getDestinationSummaries(15),
+    getSupportedCategoryTabs(),
     Listing.aggregate([
       { $match: { isAvailable: true } },
       {
@@ -90,7 +121,10 @@ exports.renderHome = async (req, res) => {
 
   res.render("listings/home.ejs", {
     featuredListings,
-    destinations,
+    destinations: allDestinations.slice(0, 6),
+    allDestinations,
+    categoryTabs,
+    todayISO: getTodayInTimezone(new Date(), "Asia/Kolkata"),
     stats: {
       totalListings: rawStats.totalListings,
       totalDestinations: rawStats.locations.length,
@@ -112,10 +146,31 @@ exports.renderIndex = async (req, res) => {
     ),
   };
 
-  const [{ results, normalizedAmenities }, destinations] = await Promise.all([
+  const [{ results: rawResults, normalizedAmenities }, destinations, categoryTabs] = await Promise.all([
     queryListings(mergedQuery),
     getDestinationSummaries(25),
+    getSupportedCategoryTabs(),
   ]);
+
+  let results = rawResults;
+  if (mergedQuery.checkIn && mergedQuery.checkOut) {
+    const dc = validateCheckInOut(
+      String(mergedQuery.checkIn).trim(),
+      String(mergedQuery.checkOut).trim(),
+      getTodayInTimezone(new Date(), "Asia/Kolkata")
+    );
+    if (dc.valid) {
+      const avail = await annotateAndFilterAvailability(
+        rawResults.map((r) => (typeof r.toObject === "function" ? r.toObject() : r)),
+        {
+          checkIn: dc.checkIn,
+          checkOut: dc.checkOut,
+          guests: Number(mergedQuery.guests) || 1,
+        }
+      );
+      results = avail.availableListings;
+    }
+  }
 
   let emptyState = null;
   if (results.length === 0) {
@@ -208,6 +263,7 @@ exports.renderIndex = async (req, res) => {
     propertyTypes: PROPERTY_TYPES,
     knownAmenities: KNOWN_AMENITIES,
     destinations,
+    categoryTabs,
   });
 };
 
@@ -411,7 +467,27 @@ exports.apiHealth = async (req, res) => {
 };
 
 exports.apiListListings = async (req, res) => {
-  const { results, limit, normalizedAmenities } = await queryListings(req.query);
+  const { results: rawResults, limit, normalizedAmenities } = await queryListings(req.query);
+  let results = rawResults;
+
+  if (req.query.checkIn && req.query.checkOut) {
+    const dc = validateCheckInOut(
+      String(req.query.checkIn).trim(),
+      String(req.query.checkOut).trim(),
+      getTodayInTimezone(new Date(), "Asia/Kolkata")
+    );
+    if (dc.valid) {
+      const avail = await annotateAndFilterAvailability(
+        rawResults.map((r) => (typeof r.toObject === "function" ? r.toObject() : r)),
+        {
+          checkIn: dc.checkIn,
+          checkOut: dc.checkOut,
+          guests: Number(req.query.guests) || 1,
+        }
+      );
+      results = avail.availableListings;
+    }
+  }
 
   res.json({
     ok: true,
@@ -422,6 +498,8 @@ exports.apiListListings = async (req, res) => {
       minPrice: req.query.minPrice ? Number(req.query.minPrice) : null,
       maxPrice: req.query.maxPrice ? Number(req.query.maxPrice) : null,
       guests: req.query.guests ? Number(req.query.guests) : null,
+      checkIn: req.query.checkIn || null,
+      checkOut: req.query.checkOut || null,
       propertyType: req.query.propertyType || null,
       amenities: normalizedAmenities,
       sort: req.query.sort || "default",

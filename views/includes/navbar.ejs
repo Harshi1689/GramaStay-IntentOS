@@ -3,6 +3,7 @@
 <header class="gs-header sticky-top">
   <nav class="navbar navbar-expand-lg gs-navbar" aria-label="Primary navigation">
     <div class="gs-shell gs-nav-shell">
+      <!-- Left: Branding -->
       <a class="gs-brand" href="/" aria-label="GramaStay Home">
         <img src="/images/gramastay-logo.png" alt="GramaStay" class="gs-brand-logo">
       </a>
@@ -19,57 +20,89 @@
         <span class="navbar-toggler-icon"></span>
       </button>
 
-      <div class="collapse navbar-collapse justify-content-lg-end" id="gsNav">
-        <ul class="navbar-nav align-items-lg-center gap-lg-1">
+      <!-- Center & Right (No Activity / Experiences) -->
+      <div class="collapse navbar-collapse gs-nav-collapse" id="gsNav">
+        <ul class="navbar-nav gs-nav-center align-items-lg-center gap-lg-1">
           <li class="nav-item">
-            <a class="nav-link gs-nav-link <%= pathNow === '/' ? 'is-active' : '' %>" href="/">Explore</a>
+            <a class="nav-link gs-nav-link <%= pathNow === '/listings' ? 'is-active' : '' %>" href="/listings">Stays</a>
           </li>
           <li class="nav-item">
             <a class="nav-link gs-nav-link <%= pathNow === '/intent' ? 'is-active' : '' %>" href="/intent">IntentOS</a>
           </li>
           <li class="nav-item">
-            <a class="nav-link gs-nav-link <%= pathNow === '/listings' ? 'is-active' : '' %>" href="/listings">Stays</a>
-          </li>
-          <li class="nav-item">
             <a class="nav-link gs-nav-link <%= pathNow === '/compare' ? 'is-active' : '' %>" href="/compare">Compare</a>
           </li>
+        </ul>
+
+        <ul class="navbar-nav gs-nav-right align-items-lg-center gap-2" id="gsNavAuthSlot">
           <li class="nav-item">
-            <a class="nav-link gs-nav-link <%= pathNow === '/history' ? 'is-active' : '' %>" href="/history">Activity</a>
+            <a
+              class="nav-link gs-nav-link <%= pathNow === '/listings/new' ? 'is-active' : '' %>"
+              href="<%= userNow && userNow.role !== 'owner' && userNow.role !== 'admin' ? '/profile' : '/listings/new' %>"
+            >
+              Become a Host
+            </a>
           </li>
 
           <% if (userNow) { %>
-            <li class="nav-item">
-              <a class="nav-link gs-nav-link <%= pathNow === '/saved' ? 'is-active' : '' %>" href="/saved">
-                Saved (<span id="navSavedCount"><%= typeof savedIds !== 'undefined' ? savedIds.size : 0 %></span>)
-              </a>
-            </li>
-            <% if (userNow.role === 'owner' || userNow.role === 'admin') { %>
-              <li class="nav-item">
-                <a class="nav-link gs-nav-link <%= pathNow === '/my-listings' ? 'is-active' : '' %>" href="/my-listings">My Listings</a>
-              </li>
-            <% } %>
-            <li class="d-none d-lg-block" aria-hidden="true">
-              <span class="gs-nav-divider"></span>
-            </li>
-            <li class="nav-item">
-              <a class="nav-link gs-nav-link <%= pathNow === '/profile' ? 'is-active' : '' %>" href="/profile">
-                <%= userNow.name.split(' ')[0] %>
-              </a>
-            </li>
-            <li class="nav-item mt-2 mt-lg-0 ms-lg-1">
-              <form method="POST" action="/logout" class="d-inline">
-                <button type="submit" class="gs-nav-cta-outline">Log out</button>
-              </form>
+            <li class="nav-item dropdown js-nav-authed">
+              <button
+                class="gs-account-pill dropdown-toggle"
+                type="button"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+              >
+                <i class="fa-solid fa-bars small"></i>
+                <span class="gs-account-avatar" aria-hidden="true"><%= userNow.name.charAt(0).toUpperCase() %></span>
+                <span class="small fw-semibold"><%= userNow.name.split(' ')[0] %></span>
+              </button>
+              <ul class="dropdown-menu dropdown-menu-end gs-account-menu">
+                <li>
+                  <a class="dropdown-item" href="/profile">Account &amp; Profile</a>
+                </li>
+                <li>
+                  <a class="dropdown-item d-flex justify-content-between align-items-center" href="/saved">
+                    <span>Saved stays</span>
+                    <span class="gs-tag" id="navSavedCount"><%= typeof savedIds !== 'undefined' ? savedIds.size : 0 %></span>
+                  </a>
+                </li>
+                <li>
+                  <a class="dropdown-item" href="/bookings">Bookings &amp; Trips</a>
+                </li>
+                <li>
+                  <a class="dropdown-item" href="/history">Booking History</a>
+                </li>
+                <% if (userNow.role === 'owner' || userNow.role === 'admin') { %>
+                  <li>
+                    <a class="dropdown-item" href="/my-listings">My Listings</a>
+                  </li>
+                <% } %>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                  <form method="POST" action="/logout" class="m-0">
+                    <button type="submit" class="dropdown-item text-danger">Log out</button>
+                  </form>
+                </li>
+              </ul>
             </li>
           <% } else { %>
-            <li class="d-none d-lg-block" aria-hidden="true">
-              <span class="gs-nav-divider"></span>
+            <li class="nav-item js-nav-guest">
+              <a
+                class="nav-link gs-nav-link <%= pathNow === '/login' ? 'is-active' : '' %>"
+                href="/login"
+                data-auth-trigger="login"
+              >
+                Log in
+              </a>
             </li>
-            <li class="nav-item">
-              <a class="nav-link gs-nav-link <%= pathNow === '/login' ? 'is-active' : '' %>" href="/login">Log in</a>
-            </li>
-            <li class="nav-item mt-2 mt-lg-0 ms-lg-1">
-              <a class="gs-nav-cta" href="/register">Sign up</a>
+            <li class="nav-item js-nav-guest">
+              <a
+                class="gs-nav-cta"
+                href="/register"
+                data-auth-trigger="register"
+              >
+                Sign up
+              </a>
             </li>
           <% } %>
         </ul>

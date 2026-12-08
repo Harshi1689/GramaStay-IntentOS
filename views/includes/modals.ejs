@@ -1,0 +1,226 @@
+<!-- Reusable Home Promotional Modal -->
+<div
+  class="gs-modal-overlay"
+  id="gsPromoModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="gsPromoHeading"
+  aria-hidden="true"
+>
+  <div class="gs-modal-card gs-promo-card">
+    <button
+      type="button"
+      class="gs-modal-close"
+      id="gsPromoCloseBtn"
+      aria-label="Close promotional popup"
+    >
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+    <div class="gs-promo-media">
+      <img
+        id="gsPromoImage"
+        src="https://images.unsplash.com/photo-1587381420270-3e1a5b9e6904?auto=format&fit=crop&w=900&q=80"
+        alt="GramaStay Featured Stay"
+        class="gs-promo-img"
+      >
+      <span class="gs-promo-pill" id="gsPromoBadge">GramaStay Curated</span>
+    </div>
+    <div class="gs-promo-body">
+      <h2 class="gs-promo-title" id="gsPromoHeading">Discover Your Next Getaway</h2>
+      <p class="gs-promo-desc" id="gsPromoDescription">
+        Find beautiful stays, explore unique destinations and make your next trip memorable.
+      </p>
+      <a href="/listings" class="gs-btn gs-btn-primary gs-promo-cta" id="gsPromoCtaBtn">
+        Explore Stays
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Reusable Login Modal -->
+<div
+  class="gs-modal-overlay"
+  id="gsLoginModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="gsLoginModalHeading"
+  aria-hidden="true"
+>
+  <div class="gs-modal-card gs-auth-modal-card">
+    <button
+      type="button"
+      class="gs-modal-close"
+      id="gsLoginCloseBtn"
+      aria-label="Close sign in popup"
+    >
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+
+    <div class="gs-auth-modal-header">
+      <img src="/images/gramastay-logo.png" alt="GramaStay" class="gs-auth-modal-logo">
+      <h2 class="gs-auth-modal-title" id="gsLoginModalHeading">Welcome to GramaStay</h2>
+      <p class="gs-auth-modal-subtitle">Sign in to continue your journey.</p>
+    </div>
+
+    <div id="gsLoginErrorAlert" class="gs-modal-error d-none" role="alert"></div>
+
+    <form id="gsLoginModalForm" novalidate>
+      <div class="mb-3">
+        <label for="modalLoginEmail" class="form-label small fw-semibold">Email address</label>
+        <input
+          id="modalLoginEmail"
+          name="email"
+          type="email"
+          class="form-control gs-modal-input"
+          placeholder="you@example.com"
+          autocomplete="email"
+          required
+        >
+      </div>
+
+      <div class="mb-3">
+        <label for="modalLoginPassword" class="form-label small fw-semibold">Password</label>
+        <div class="gs-pw-wrap">
+          <input
+            id="modalLoginPassword"
+            name="password"
+            type="password"
+            class="form-control gs-modal-input gs-pw-input"
+            placeholder="Enter your password"
+            autocomplete="current-password"
+            required
+          >
+          <button
+            type="button"
+            class="gs-pw-toggle js-pw-toggle"
+            data-target="modalLoginPassword"
+            aria-label="Show password"
+          >
+            <i class="fa-regular fa-eye"></i>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" id="gsLoginSubmitBtn" class="gs-btn gs-btn-primary w-100">
+        Sign In
+      </button>
+    </form>
+
+    <div class="gs-auth-divider"><span>OR</span></div>
+
+    <div class="text-center small">
+      <span class="text-muted">New to GramaStay?</span>
+      <button type="button" class="gs-modal-text-btn" id="switchToRegisterBtn">
+        Create an account
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Reusable Create Account / Registration Modal -->
+<div
+  class="gs-modal-overlay"
+  id="gsRegisterModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="gsRegisterModalHeading"
+  aria-hidden="true"
+>
+  <div class="gs-modal-card gs-auth-modal-card">
+    <button
+      type="button"
+      class="gs-modal-close"
+      id="gsRegisterCloseBtn"
+      aria-label="Close registration popup"
+    >
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+
+    <div class="gs-auth-modal-header">
+      <img src="/images/gramastay-logo.png" alt="GramaStay" class="gs-auth-modal-logo">
+      <h2 class="gs-auth-modal-title" id="gsRegisterModalHeading">Create your account</h2>
+      <p class="gs-auth-modal-subtitle">Join GramaStay to save stays, book trips, and manage listings.</p>
+    </div>
+
+    <div id="gsRegisterErrorAlert" class="gs-modal-error d-none" role="alert"></div>
+
+    <form id="gsRegisterModalForm" novalidate>
+      <div class="mb-3">
+        <label for="modalRegName" class="form-label small fw-semibold">Full Name</label>
+        <input
+          id="modalRegName"
+          name="name"
+          type="text"
+          class="form-control gs-modal-input"
+          placeholder="e.g. Ananya Rao"
+          minlength="2"
+          required
+        >
+      </div>
+
+      <div class="mb-3">
+        <label for="modalRegEmail" class="form-label small fw-semibold">Email address</label>
+        <input
+          id="modalRegEmail"
+          name="email"
+          type="email"
+          class="form-control gs-modal-input"
+          placeholder="you@example.com"
+          autocomplete="email"
+          required
+        >
+      </div>
+
+      <div class="mb-3">
+        <label for="modalRegPassword" class="form-label small fw-semibold">Password (min 6 characters)</label>
+        <div class="gs-pw-wrap">
+          <input
+            id="modalRegPassword"
+            name="password"
+            type="password"
+            class="form-control gs-modal-input gs-pw-input"
+            placeholder="Create a password"
+            minlength="6"
+            autocomplete="new-password"
+            required
+          >
+          <button
+            type="button"
+            class="gs-pw-toggle js-pw-toggle"
+            data-target="modalRegPassword"
+            aria-label="Show password"
+          >
+            <i class="fa-regular fa-eye"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <div class="form-label small fw-semibold">Account Role</div>
+        <div class="d-flex gap-2">
+          <label class="gs-role-chip flex-fill">
+            <input type="radio" name="role" value="traveler" checked class="form-check-input me-1">
+            <span>Traveler</span>
+          </label>
+          <label class="gs-role-chip flex-fill">
+            <input type="radio" name="role" value="owner" class="form-check-input me-1">
+            <span>Property Host</span>
+          </label>
+        </div>
+      </div>
+
+      <button type="submit" id="gsRegisterSubmitBtn" class="gs-btn gs-btn-primary w-100">
+        Create Account
+      </button>
+    </form>
+
+    <div class="gs-auth-divider"><span>OR</span></div>
+
+    <div class="text-center small">
+      <span class="text-muted">Already have an account?</span>
+      <button type="button" class="gs-modal-text-btn" id="switchToLoginBtn">
+        Sign in
+      </button>
+    </div>
+  </div>
+</div>

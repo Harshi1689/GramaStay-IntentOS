@@ -44,17 +44,24 @@
     <% } %>
     <% const isSavedNow = typeof savedIds !== 'undefined' && savedIds.has(String(listings._id)); %>
     <% if (typeof currentUser !== 'undefined' && currentUser) { %>
-      <form method="POST" action="/saved/<%= listings._id %>/toggle" class="d-inline">
-        <button type="submit" class="gs-btn gs-btn-outline gs-btn-sm">
-          <i class="<%= isSavedNow ? 'fa-solid' : 'fa-regular' %> fa-bookmark"></i>
-          <span><%= isSavedNow ? 'Saved' : 'Save Stay' %></span>
-        </button>
-      </form>
+      <button
+        type="button"
+        class="gs-btn gs-btn-outline gs-btn-sm js-save-toggle <%= isSavedNow ? 'is-saved' : '' %>"
+        data-listing-id="<%= listings._id %>"
+      >
+        <i class="<%= isSavedNow ? 'fa-solid' : 'fa-regular' %> fa-bookmark"></i>
+        <span class="js-save-label"><%= isSavedNow ? 'Saved' : 'Save Stay' %></span>
+      </button>
     <% } else { %>
-      <a href="/login" class="gs-btn gs-btn-outline gs-btn-sm">
+      <button
+        type="button"
+        class="gs-btn gs-btn-outline gs-btn-sm js-save-toggle"
+        data-listing-id="<%= listings._id %>"
+        data-auth-save="<%= listings._id %>"
+      >
         <i class="fa-regular fa-bookmark"></i>
-        <span>Sign in to Save</span>
-      </a>
+        <span class="js-save-label">Save Stay</span>
+      </button>
     <% } %>
   </div>
 </div>
@@ -194,13 +201,24 @@
           </select>
         </div>
 
-        <button
-          type="submit"
-          class="gs-btn gs-btn-primary w-100"
-          <%= listings.isAvailable === false ? 'disabled' : '' %>
-        >
-          Send Stay Enquiry
-        </button>
+        <div class="d-grid gap-2">
+          <button
+            type="button"
+            id="showBookNowBtn"
+            class="gs-btn gs-btn-primary w-100 js-book-now-btn"
+            data-listing-id="<%= listings._id %>"
+            <%= listings.isAvailable === false ? 'disabled' : '' %>
+          >
+            Book Now
+          </button>
+          <button
+            type="submit"
+            class="gs-btn gs-btn-outline w-100"
+            <%= listings.isAvailable === false ? 'disabled' : '' %>
+          >
+            Send Stay Enquiry
+          </button>
+        </div>
       </form>
 
       <% if (typeof canManageListing === 'function' && canManageListing(currentUser, listings)) { %>

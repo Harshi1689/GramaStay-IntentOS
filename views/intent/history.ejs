@@ -30,7 +30,7 @@
               <span class="gs-tag fw-bold"><%= log.intentType %></span>
               <span class="gs-status-badge gs-status-<%= log.status %>"><%= log.status %></span>
               <span class="small text-muted">
-                Parser: <%= log.parserSource || 'deterministic' %><%= log.llmInfo?.model && log.parserSource === 'gemini' ? ' (' + log.llmInfo.model + ')' : '' %>
+                Engine: <%= log.parserSource || 'deterministic' %>
               </span>
               <span class="small text-muted">&middot; <%= new Date(log.createdAt).toLocaleString("en-IN") %></span>
             </div>

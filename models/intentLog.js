@@ -13,6 +13,10 @@ const INTENT_TYPES = [
   "VIEW_SAVED_PROPERTIES",
   "SHOW_BOOKING_SUMMARY",
   "BOOK_STAY",
+  "VIEW_BOOKINGS",
+  "NAVIGATE_PAGE",
+  "INITIATE_PAYMENT",
+  "RETRIEVE_KNOWLEDGE",
   "CREATE_LISTING",
   "UPDATE_LISTING",
   "DELETE_LISTING",
@@ -98,8 +102,8 @@ const intentLogSchema = new Schema(
     },
     parserSource: {
       type: String,
-      enum: ["gemini", "openai", "llm", "deterministic", "deterministic_fallback"],
-      default: "deterministic",
+      enum: ["local_nlp", "local_rag", "deterministic", "deterministic_fallback"],
+      default: "local_nlp",
     },
     llmInfo: {
       type: Schema.Types.Mixed,

@@ -4,7 +4,11 @@ const User = require("../models/user");
 const Booking = require("../models/booking");
 const IntentLog = require("../models/intentLog");
 const { buildListingQuery } = require("../utils/listingValidator");
-const { validateCheckInOut, getTodayInTimezone } = require("../utils/dateUtils");
+const {
+  validateCheckInOut,
+  getTodayInTimezone,
+  addDaysISO,
+} = require("../utils/dateUtils");
 const {
   checkListingAvailability,
   annotateAndFilterAvailability,
@@ -15,6 +19,7 @@ const {
 } = require("./actionRegistry");
 const { buildWorkflowPlan } = require("./workflowPlanner");
 const { buildComparisonData } = require("./comparisonService");
+const { retrieveKnowledge } = require("./ragService");
 const { canManageListing } = require("../middleware/auth");
 
 function recommendBestStay(listings = []) {
@@ -291,6 +296,10 @@ async function executeWorkflow({
   let confirmationPayload = null;
   let listingDraft = null;
   let searchFeedback = null;
+  let ragAnswer = null;
+  let redirectTo = null;
+  let intendedDestination = null;
+  let requiresAuthRedirect = false;
   let partialFlag = false;
   let clarificationCount = 0;
 
@@ -1693,6 +1702,274 @@ async function executeWorkflow({
       step.detail = `Retrieved ${historyItems.length} execution log entries.`;
       step.durationMs = Math.max(1, Date.now() - t0);
       stepOutcomes.set(step.stepId, { status: "completed", workingSet: [] });
+      continue;
+    }
+
+    // ---- 13. NAVIGATE_PAGE ----
+    if (step.action === "NAVIGATE_PAGE") {
+      const routeKey = String(params.routeKey || "").toUpperCase();
+      let destUrl = params.targetUrl || "/";
+      const pageTitle = params.pageTitle || "Requested Page";
+
+      if (destUrl === "/compare") {
+        const ctxIds = conversationContext?.lastListingIds || [];
+        let idsToCompare = ctxIds.slice(0, 4);
+        if (idsToCompare.length < 2 && user) {
+          const uDoc = await User.findById(user._id).lean();
+          idsToCompare = (uDoc?.savedListings || []).map((id) => String(id)).slice(0, 4);
+        }
+        if (idsToCompare.length > 0) {
+          destUrl = `/compare?ids=${encodeURIComponent(idsToCompare.join(","))}`;
+        }
+      }
+
+      const authRoutes = new Set(["/saved", "/profile", "/my-listings", "/bookings"]);
+      if (authRoutes.has(destUrl.split("?")[0]) && !user) {
+        intendedDestination = destUrl;
+        requiresAuthRedirect = true;
+        redirectTo = `/login?next=${encodeURIComponent(destUrl)}`;
+        actionLink = { label: `Sign In to Open ${pageTitle}`, href: redirectTo };
+        step.status = "requires_clarification";
+        clarificationCount++;
+        step.detail = `Sign in required to access ${pageTitle}. Redirecting to Sign In and preserving your destination.`;
+        verificationChecks.push({
+          name: `Preserve destination (${destUrl}) through Sign In`,
+          passed: true,
+          detail: "Destination stored in session so login continues automatically.",
+        });
+        step.durationMs = Math.max(1, Date.now() - t0);
+        stepOutcomes.set(step.stepId, { status: "requires_clarification", workingSet: [] });
+        continue;
+      }
+
+      if (destUrl.split("?")[0] === "/my-listings" && user && user.role !== "owner" && user.role !== "admin") {
+        redirectTo = "/profile";
+        actionLink = { label: "Enable Host Mode on Profile", href: "/profile" };
+        step.status = "requires_clarification";
+        clarificationCount++;
+        step.detail = "Host access required for My Listings. Opening Profile to enable Host Mode.";
+        step.durationMs = Math.max(1, Date.now() - t0);
+        stepOutcomes.set(step.stepId, { status: "requires_clarification", workingSet: [] });
+        continue;
+      }
+
+      if (routeKey === "LOGIN" && user) {
+        destUrl = "/profile";
+      }
+
+      redirectTo = destUrl;
+      actionLink = { label: `Open ${pageTitle}`, href: destUrl };
+      verificationChecks.push({
+        name: `Resolved navigation target (${pageTitle})`,
+        passed: true,
+        detail: `Verified route ${destUrl} ready for immediate navigation.`,
+      });
+      step.status = "completed";
+      step.detail = `Navigating to ${pageTitle} (${destUrl}).`;
+      step.durationMs = Math.max(1, Date.now() - t0);
+      stepOutcomes.set(step.stepId, { status: "completed", workingSet: [] });
+      continue;
+    }
+
+    // ---- 14. VIEW_BOOKINGS ----
+    if (step.action === "VIEW_BOOKINGS") {
+      if (!user) {
+        intendedDestination = "/bookings";
+        requiresAuthRedirect = true;
+        redirectTo = `/login?next=${encodeURIComponent("/bookings")}`;
+        actionLink = { label: "Sign In to View Bookings", href: redirectTo };
+        step.status = "requires_clarification";
+        clarificationCount++;
+        step.detail = "Sign in required to view your bookings. Redirecting to Sign In.";
+        step.durationMs = Math.max(1, Date.now() - t0);
+        stepOutcomes.set(step.stepId, { status: "requires_clarification", workingSet: [] });
+        continue;
+      }
+
+      const bookingCount = await Booking.countDocuments({ user: user._id });
+      redirectTo = "/bookings";
+      actionLink = { label: `Open My Bookings (${bookingCount})`, href: "/bookings" };
+      verificationChecks.push({
+        name: "Verified user bookings scope",
+        passed: true,
+        detail: `Found ${bookingCount} ${bookingCount === 1 ? "booking" : "bookings"} for ${user.email}.`,
+      });
+      step.status = "completed";
+      step.detail = `Found ${bookingCount} ${bookingCount === 1 ? "booking" : "bookings"}. Opening Bookings page.`;
+      step.durationMs = Math.max(1, Date.now() - t0);
+      stepOutcomes.set(step.stepId, { status: "completed", workingSet: [] });
+      continue;
+    }
+
+    // ---- 15. INITIATE_PAYMENT ----
+    if (step.action === "INITIATE_PAYMENT") {
+      const targetListingId =
+        params.listingId ||
+        (depSelectedListing ? String(depSelectedListing._id) : null) ||
+        (focusedListing ? String(focusedListing._id) : null) ||
+        conversationContext?.lastSelectedId ||
+        null;
+
+      const desiredCheckIn = params.checkIn || activeCheckIn || todayISO;
+      const desiredCheckOut = params.checkOut || activeCheckOut || addDaysISO(desiredCheckIn, 1);
+      const desiredGuests = params.guests || activeGuests || 1;
+
+      if (!user) {
+        const intendedPayUrl = targetListingId
+          ? `/payment?listingId=${encodeURIComponent(targetListingId)}&checkIn=${encodeURIComponent(
+              desiredCheckIn
+            )}&checkOut=${encodeURIComponent(desiredCheckOut)}&guests=${encodeURIComponent(
+              String(desiredGuests)
+            )}`
+          : "/payment";
+        intendedDestination = intendedPayUrl;
+        requiresAuthRedirect = true;
+        redirectTo = `/login?next=${encodeURIComponent(intendedPayUrl)}`;
+        actionLink = { label: "Sign In to Proceed to Payment", href: redirectTo };
+        step.status = "requires_clarification";
+        clarificationCount++;
+        step.detail = "Sign in required before checkout. Redirecting to Sign In and preserving checkout destination.";
+        verificationChecks.push({
+          name: "Authenticated session required for payment",
+          passed: true,
+          detail: "Preserved checkout destination across login.",
+        });
+        step.durationMs = Math.max(1, Date.now() - t0);
+        stepOutcomes.set(step.stepId, { status: "requires_clarification", workingSet: [] });
+        continue;
+      }
+
+      let paymentHref = null;
+
+      if (params.bookingId && mongoose.Types.ObjectId.isValid(params.bookingId)) {
+        const bk = await Booking.findById(params.bookingId).lean();
+        if (!bk || String(bk.user) !== String(user._id)) {
+          step.status = "failed";
+          step.detail = "Booking could not be accessed for checkout.";
+          errors.push({
+            code: "FORBIDDEN_BOOKING",
+            message: "Booking not found or belongs to another user.",
+            recoveryHint: "Open /bookings to select one of your bookings.",
+          });
+          step.durationMs = Math.max(1, Date.now() - t0);
+          stepOutcomes.set(step.stepId, { status: "failed", workingSet: [] });
+          continue;
+        }
+        paymentHref = `/payment?bookingId=${encodeURIComponent(String(bk._id))}`;
+      } else if (targetListingId && mongoose.Types.ObjectId.isValid(targetListingId)) {
+        const listingDoc = await Listing.findById(targetListingId).lean();
+        if (listingDoc) {
+          const avail = await checkListingAvailability(listingDoc, {
+            checkIn: desiredCheckIn,
+            checkOut: desiredCheckOut,
+            guests: desiredGuests,
+          });
+          if (!avail.available) {
+            step.status = "failed";
+            step.detail = avail.reason;
+            errors.push({
+              code: "STAY_UNAVAILABLE",
+              message: `${listingDoc.title}: ${avail.reason}`,
+              recoveryHint: "Select another stay or adjust your check-in/out dates.",
+            });
+            step.durationMs = Math.max(1, Date.now() - t0);
+            stepOutcomes.set(step.stepId, { status: "failed", workingSet: [] });
+            continue;
+          }
+          paymentHref = `/payment?listingId=${encodeURIComponent(
+            String(listingDoc._id)
+          )}&checkIn=${encodeURIComponent(desiredCheckIn)}&checkOut=${encodeURIComponent(
+            desiredCheckOut
+          )}&guests=${encodeURIComponent(String(desiredGuests))}`;
+        }
+      }
+
+      if (!paymentHref) {
+        const existingPendingBooking = await Booking.findOne({
+          user: user._id,
+          status: { $in: ["pending_payment", "payment_failed"] },
+        })
+          .sort({ updatedAt: -1 })
+          .lean();
+
+        if (existingPendingBooking) {
+          paymentHref = `/payment?bookingId=${encodeURIComponent(
+            String(existingPendingBooking._id)
+          )}`;
+        }
+      }
+
+      if (!paymentHref) {
+        step.status = "requires_clarification";
+        clarificationCount++;
+        step.detail =
+          "Please select a homestay or create a booking first before proceeding to checkout.";
+        verificationChecks.push({
+          name: "Booking or stay selected for checkout",
+          passed: false,
+          detail: "No pending booking or active property selection found.",
+        });
+        recoveryActions.push(
+          { label: "Find homestays in Coorg", prompt: "Find stays in Coorg under 2000" },
+          { label: "Open Saved Stays", prompt: "Open saved stays" }
+        );
+        step.durationMs = Math.max(1, Date.now() - t0);
+        stepOutcomes.set(step.stepId, { status: "requires_clarification", workingSet: [] });
+        continue;
+      }
+
+      redirectTo = paymentHref;
+      actionLink = { label: "Proceed to Razorpay Checkout", href: paymentHref };
+      verificationChecks.push({
+        name: "Checkout booking details validated",
+        passed: true,
+        detail: `Prepared secure checkout route: ${paymentHref}`,
+      });
+      step.status = "completed";
+      step.detail = `Validated stay & dates. Opening Payment Checkout (${paymentHref}).`;
+      step.durationMs = Math.max(1, Date.now() - t0);
+      stepOutcomes.set(step.stepId, { status: "completed", workingSet: [] });
+      continue;
+    }
+
+    // ---- 16. RETRIEVE_KNOWLEDGE (Local Vector RAG) ----
+    if (step.action === "RETRIEVE_KNOWLEDGE") {
+      const ragQuery = params.query || rawPrompt;
+      const ragResult = await retrieveKnowledge(ragQuery, {
+        topK: 4,
+        location: params.location || null,
+      });
+
+      ragAnswer = {
+        query: ragQuery,
+        answer: ragResult.answer,
+        sources: ragResult.sources,
+        topScore: ragResult.topScore,
+      };
+
+      const listingIds = ragResult.sources
+        .filter((s) => s.sourceType === "listing" && s.refId)
+        .map((s) => s.refId);
+      if (listingIds.length > 0) {
+        const docs = await Listing.find({ _id: { $in: listingIds } }).lean();
+        if (docs.length > 0) {
+          currentWorkingSet = docs;
+          hasFreshWorkingSet = true;
+        }
+      }
+
+      verificationChecks.push({
+        name: "Local Vector RAG retrieval",
+        passed: ragResult.sources.length > 0,
+        detail: `Retrieved ${ragResult.sources.length} grounded knowledge passages (top cosine/lexical score ${ragResult.topScore}).`,
+      });
+      step.status = "completed";
+      step.detail = `Answered from ${ragResult.sources.length} verified MongoDB RAG documents.`;
+      step.durationMs = Math.max(1, Date.now() - t0);
+      stepOutcomes.set(step.stepId, {
+        status: "completed",
+        workingSet: currentWorkingSet,
+      });
     }
   }
 
@@ -1716,7 +1993,11 @@ async function executeWorkflow({
   }
 
   let layoutMode = "results";
-  if (bookingRecord) {
+  if (redirectTo) {
+    layoutMode = "redirect";
+  } else if (ragAnswer) {
+    layoutMode = "rag_answer";
+  } else if (bookingRecord) {
     layoutMode = "booking_confirmed";
   } else if (bookingConfirmationPayload) {
     layoutMode = "booking_confirmation_required";
@@ -1824,6 +2105,10 @@ async function executeWorkflow({
     diagnostics,
     historyItems,
     actionLink,
+    redirectTo,
+    intendedDestination,
+    requiresAuthRedirect,
+    ragAnswer,
     confirmationPayload,
     confirmationRequired: Boolean(bookingConfirmationPayload),
     listingDraft,
