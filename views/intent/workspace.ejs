@@ -1,140 +1,194 @@
 <% layout("/layouts/boilerplate") -%>
 <% block("pageTitle").replace("Intent Workspace"); %>
 
-<div class="gs-page-header">
-  <div>
-    <div class="gs-eyebrow">WebIntentOS Engine</div>
-    <h1 class="gs-page-title mb-1">Intent Workspace</h1>
-    <p class="gs-lead mb-0">
-      Express single or multi-step accommodation objectives in natural language. IntentOS decomposes dependencies, executes verified operations against MongoDB, and adapts the interface to the outcome.
-    </p>
-  </div>
-  <div class="gs-page-header-actions">
-    <a href="/compare" class="gs-btn gs-btn-outline gs-btn-sm">Comparison Workspace</a>
-    <a href="/history" class="gs-btn gs-btn-outline gs-btn-sm">Action History</a>
-  </div>
-</div>
-
-<div class="row g-4">
-  <div class="col-lg-8">
-    <form id="intentWorkspaceForm" class="gs-intent-box mb-4">
-      <div class="d-flex justify-content-between align-items-center mb-1">
-        <label for="intentPromptInput" class="gs-intent-label mb-0">Natural-Language Objective</label>
-        <div class="d-flex align-items-center gap-2">
-          <span id="contextIndicator" class="gs-tag <%= typeof hasContext !== 'undefined' && hasContext ? '' : 'd-none' %>">
-            Context active
-          </span>
-          <button type="button" id="clearContextBtn" class="btn btn-link btn-sm p-0 text-muted text-decoration-none <%= typeof hasContext !== 'undefined' && hasContext ? '' : 'd-none' %>">
-            Reset context
-          </button>
-        </div>
+<div
+  id="intentClaudeApp"
+  class="gs-claude-app <%= initialExecution ? 'has-messages' : 'is-initial' %>"
+>
+  <!-- Minimal Top Workspace Utility Bar -->
+  <header class="gs-claude-topbar">
+    <div class="gs-claude-topbar-inner">
+      <div class="d-flex align-items-center gap-2">
+        <span class="gs-claude-avatar gs-claude-avatar-sm" aria-hidden="true">
+          <img src="/images/gramastay-icon.png" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';">
+          <i class="fa-solid fa-compass" style="display:none;"></i>
+        </span>
+        <span class="gs-claude-topbar-title">GramaStay Assistant</span>
       </div>
 
-      <textarea
-        id="intentPromptInput"
-        name="prompt"
-        rows="3"
-        class="gs-intent-input w-100 mb-2"
-        placeholder="e.g. Find five homestays in Coorg under ₹3,000, compare the three cheapest based on price and ratings, save the cheapest one and show its details."
-        required
-      ><%= typeof initialPrompt !== 'undefined' ? initialPrompt : '' %></textarea>
-
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex flex-wrap gap-2">
-          <button type="submit" id="executeIntentBtn" class="gs-btn gs-btn-primary">Execute Workflow</button>
-          <button type="button" id="previewPlanBtn" class="gs-btn gs-btn-outline">Preview Action Plan</button>
-        </div>
-        <span class="small text-muted" id="workspaceStatusText">Ready</span>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          id="clearContextBtn"
+          class="gs-claude-tool-btn <%= initialExecution ? '' : 'd-none' %>"
+        >
+          <i class="fa-regular fa-pen-to-square"></i>
+          <span>New chat</span>
+        </button>
+        <button
+          type="button"
+          id="toggleRecentDrawerBtn"
+          class="gs-claude-tool-btn"
+          aria-expanded="false"
+          aria-controls="recentSessionsDrawer"
+        >
+          <i class="fa-regular fa-clock"></i>
+          <span>Recent</span>
+        </button>
+        <a href="/compare" class="gs-claude-tool-btn text-decoration-none">
+          <i class="fa-solid fa-table-columns"></i>
+          <span class="d-none d-sm-inline">Compare</span>
+        </a>
+        <a href="/saved" class="gs-claude-tool-btn text-decoration-none">
+          <i class="fa-regular fa-bookmark"></i>
+          <span class="d-none d-sm-inline">Saved</span>
+        </a>
       </div>
-
-      <div class="gs-prompt-chips mt-3">
-        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find three homestays in Coorg for two people, under ₹2,000 per night, with Wi-Fi and parking. Compare them based on price and facilities. Save the selected homestay, check in today, check out tomorrow, and book it.">
-          Coorg 3 stays &le; ₹2,000 &middot; compare &middot; save &amp; book (today &rarr; tomorrow)
-        </button>
-        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find five homestays in Coorg under ₹3,000, compare the three cheapest based on price and ratings, save the cheapest one and show its details.">
-          Multi-step: Find, rank, compare 3, save cheapest &amp; show details
-        </button>
-        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find three homestays in Coorg for two people, under ₹2,000 per night, with Wi-Fi and parking. Compare them based on price and facilities.">
-          Compare 3 Coorg homestays &le; ₹2,000 (Wi-Fi + parking)
-        </button>
-        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Compare three properties in Chikmagalur.">
-          Compare 3 in Chikmagalur
-        </button>
-        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Show properties under ₹1,500.">
-          Stays under ₹1,500
-        </button>
-        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Show my saved properties.">
-          My saved properties
-        </button>
-        <button type="button" class="gs-chip js-ws-prompt" data-prompt="Find why my listing is not appearing.">
-          Diagnose my listing
-        </button>
-      </div>
-    </form>
-
-    <div id="intentOutputRoot">
-      <% if (!initialExecution) { %>
-        <div class="gs-detail-panel">
-          <h2 class="gs-detail-heading">Autonomous Multi-Action Execution</h2>
-          <p class="small text-muted mb-0">
-            Submit any simple or compound objective above. IntentOS parses your goal into an ordered action dependency graph (<code>SEARCH_LISTINGS</code> &rarr; <code>RANK_LISTINGS</code> &rarr; <code>COMPARE_PROPERTIES</code> &rarr; <code>SAVE_PROPERTY</code> &rarr; <code>VIEW_PROPERTY</code>), verifies backend permissions per step, confirms real database changes, and adapts the workspace to show all resulting outputs.
-          </p>
-        </div>
-      <% } %>
     </div>
+
+    <!-- Collapsible Recent Searches & Follow-ups Drawer -->
+    <div id="recentSessionsDrawer" class="gs-claude-recent-drawer d-none">
+      <div class="gs-claude-recent-inner">
+        <div class="row g-3">
+          <div class="col-md-5">
+            <div class="gs-eyebrow mb-2">Quick Actions</div>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="gs-claude-chip js-ws-prompt" data-prompt="Show the second cheapest homestay">
+                Second cheapest homestay
+              </button>
+              <button type="button" class="gs-claude-chip js-ws-prompt" data-prompt="Cancel my pending booking">
+                Cancel pending booking
+              </button>
+              <button type="button" class="gs-claude-chip js-ws-prompt" data-prompt="Open my saved stays">
+                Open saved stays
+              </button>
+              <button type="button" class="gs-claude-chip js-ws-prompt" data-prompt="Go to payment">
+                Go to payment
+              </button>
+            </div>
+          </div>
+          <div class="col-md-7">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="gs-eyebrow mb-0">Recent Requests</div>
+              <a href="/history" class="small text-decoration-none" style="color: var(--brand-forest);">View all</a>
+            </div>
+            <div id="recentExecutionsList" class="gs-claude-recent-scroll">
+              <% if (recentLogs && recentLogs.length > 0) { %>
+                <ul class="list-unstyled mb-0">
+                  <% recentLogs.slice(0, 5).forEach(function(log) { %>
+                    <li class="py-2 border-bottom small">
+                      <button
+                        type="button"
+                        class="gs-prompt-link-btn js-ws-prompt text-start"
+                        data-prompt="<%= log.rawPrompt %>"
+                      >
+                        &ldquo;<%= log.rawPrompt %>&rdquo;
+                      </button>
+                    </li>
+                  <% }); %>
+                </ul>
+              <% } else { %>
+                <p class="small text-muted mb-0">No recent requests yet.</p>
+              <% } %>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Scrollable Canvas -->
+  <div id="intentCanvasBody" class="gs-claude-canvas">
+    <!-- Initial Centered Welcome View -->
+    <section id="intentWelcomeHero" class="gs-claude-welcome" aria-label="GramaStay Assistant Welcome">
+      <div class="gs-claude-welcome-head">
+        <div class="gs-claude-avatar gs-claude-avatar-lg" aria-hidden="true">
+          <img src="/images/gramastay-icon.png" alt="GramaStay Assistant" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';">
+          <i class="fa-solid fa-compass" style="display:none;"></i>
+        </div>
+        <h1 class="gs-claude-greeting">How can I help with your stay today?</h1>
+        <p class="gs-claude-subcopy">
+          Describe what you need in natural language to search homestays, compare options, save favourites, and book your stay.
+        </p>
+      </div>
+
+      <!-- Anchor slot where composer sits cleanly centered before first message -->
+      <div id="composerInitialSlot" class="gs-claude-composer-slot"></div>
+
+      <!-- Clean Suggested Prompts -->
+      <div class="gs-claude-suggestions" aria-label="Suggested Prompts">
+        <button
+          type="button"
+          class="gs-claude-chip js-ws-prompt"
+          data-prompt="Find a homestay for the lowest price, save it and open my saved stays."
+        >
+          <i class="fa-regular fa-bookmark"></i>
+          <span>Find cheapest stay &amp; save it</span>
+        </button>
+        <button
+          type="button"
+          class="gs-claude-chip js-ws-prompt"
+          data-prompt="Find three homestays in Coorg under ₹2,500, compare them based on price and facilities."
+        >
+          <i class="fa-solid fa-scale-balanced"></i>
+          <span>Compare 3 Coorg homestays</span>
+        </button>
+        <button
+          type="button"
+          class="gs-claude-chip js-ws-prompt"
+          data-prompt="Find the cheapest homestay, book it and proceed to payment."
+        >
+          <i class="fa-solid fa-credit-card"></i>
+          <span>Book cheapest stay &amp; pay</span>
+        </button>
+        <button
+          type="button"
+          class="gs-claude-chip js-ws-prompt"
+          data-prompt="Show my saved stays."
+        >
+          <i class="fa-solid fa-heart"></i>
+          <span>Open saved stays</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Active Conversation Message Stream -->
+    <div id="intentOutputRoot" class="gs-claude-thread" aria-live="polite"></div>
   </div>
 
-  <div class="col-lg-4">
-    <section class="gs-detail-panel">
-      <h2 class="gs-detail-heading">Suggested &amp; Follow-up Actions</h2>
-      <div class="d-grid gap-2">
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Compare the two cheapest ones from that list">
-          Follow-up: Compare the two cheapest
-        </button>
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Save the cheapest one and show its details">
-          Follow-up: Save cheapest &amp; open details
-        </button>
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Help me create a new accommodation listing.">
-          Create a new accommodation listing
-        </button>
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Find homestays in Atlantis under ₹2000">
-          Test recovery (unknown destination)
-        </button>
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm gs-sidebar-action-btn js-ws-prompt" data-prompt="Find stays">
-          Test clarification (underspecified)
-        </button>
-      </div>
-    </section>
+  <!-- Clean Composer Dock -->
+  <div id="intentComposerDock" class="gs-claude-composer-dock">
+    <div class="gs-claude-composer-wrap">
+      <form id="intentWorkspaceForm" class="gs-claude-composer">
+        <label for="intentPromptInput" class="visually-hidden">Ask GramaStay</label>
+        <textarea
+          id="intentPromptInput"
+          name="prompt"
+          rows="2"
+          class="gs-claude-textarea"
+          placeholder="Ask anything — e.g. Find the cheapest homestay in Coorg, save it and open Saved..."
+          required
+        ><%= typeof initialPrompt !== 'undefined' ? initialPrompt : '' %></textarea>
 
-    <section class="gs-detail-panel">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="gs-detail-heading mb-0">Recent Executions</h2>
-        <a href="/history" class="small text-decoration-none" style="color: var(--brand-forest);">View all</a>
-      </div>
-      <div id="recentExecutionsList">
-        <% if (recentLogs && recentLogs.length > 0) { %>
-          <ul class="list-unstyled mb-0">
-            <% recentLogs.forEach(function(log) { %>
-              <li class="py-2 border-bottom small">
-                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-                  <span class="gs-tag"><%= log.intentType %></span>
-                  <span class="gs-status-badge gs-status-<%= log.status %>"><%= log.status %></span>
-                </div>
-                <button
-                  type="button"
-                  class="gs-prompt-link-btn js-ws-prompt"
-                  data-prompt="<%= log.rawPrompt %>"
-                >
-                  &ldquo;<%= log.rawPrompt %>&rdquo;
-                </button>
-              </li>
-            <% }); %>
-          </ul>
-        <% } else { %>
-          <p class="small text-muted mb-0">No workflow executions recorded yet in this session.</p>
-        <% } %>
-      </div>
-    </section>
+        <div class="gs-claude-composer-bar">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <span id="workspaceStatusText" class="gs-claude-status-text"></span>
+          </div>
+
+          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <button
+              type="submit"
+              id="executeIntentBtn"
+              class="gs-claude-send-btn"
+              aria-label="Send message"
+              title="Send"
+            >
+              <i class="fa-solid fa-arrow-up"></i>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 

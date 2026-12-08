@@ -126,6 +126,8 @@ exports.apiExecuteIntent = async (req, res) => {
     delete req.session.intentContext;
   }
 
+  const explicitConfirmed =
+    typeof req.body?.confirmed === "boolean" ? req.body.confirmed : undefined;
   const confirmed = Boolean(req.body?.confirmed);
   const rawSelId = req.body?.selectedListingId || req.body?.listingId || null;
   const selectedListingId =
@@ -156,6 +158,7 @@ exports.apiExecuteIntent = async (req, res) => {
     user: req.user || null,
     sessionId: req.sessionID || "",
     confirmed,
+    explicitConfirmed,
     conversationContext: convCtx,
   });
 

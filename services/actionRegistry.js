@@ -46,6 +46,7 @@ const ACTION_TO_WORKFLOW_NAME = {
   VIEW_SAVED_PROPERTIES: "view_saved_stays",
   SHOW_BOOKING_SUMMARY: "show_booking_summary",
   BOOK_STAY: "book_stay",
+  CANCEL_BOOKING: "cancel_booking",
   VIEW_BOOKINGS: "view_bookings",
   NAVIGATE_PAGE: "navigate_page",
   INITIATE_PAYMENT: "initiate_payment",
@@ -121,7 +122,13 @@ const ALLOWLISTED_ACTIONS = {
     destructive: false,
   },
   BOOK_STAY: {
-    title: "Create confirmed booking in MongoDB (requires confirmation)",
+    title: "Create confirmed or checkout-pending booking in MongoDB",
+    requiresAuth: true,
+    requiresOwner: false,
+    destructive: false,
+  },
+  CANCEL_BOOKING: {
+    title: "Cancel pending or active stay booking in MongoDB",
     requiresAuth: true,
     requiresOwner: false,
     destructive: false,
@@ -258,6 +265,25 @@ function sanitizeActionParameters(rawParams = {}) {
   }
   if (typeof rawParams.requiresExplicitSelection === "boolean") {
     clean.requiresExplicitSelection = rawParams.requiresExplicitSelection;
+  }
+  if (typeof rawParams.createPendingForCheckout === "boolean") {
+    clean.createPendingForCheckout = rawParams.createPendingForCheckout;
+  }
+  if (typeof rawParams.autoConfirm === "boolean") {
+    clean.autoConfirm = rawParams.autoConfirm;
+  }
+  if (
+    typeof rawParams.nextAfterPayment === "string" &&
+    /^\/[a-z0-9\-_/?=&%]*$/i.test(rawParams.nextAfterPayment.trim())
+  ) {
+    clean.nextAfterPayment = rawParams.nextAfterPayment.trim().slice(0, 120);
+  }
+  if (typeof rawParams.excludeSelected === "boolean") {
+    clean.excludeSelected = rawParams.excludeSelected;
+  }
+  if (rawParams.ordinal !== undefined && rawParams.ordinal !== null) {
+    const ord = Number(rawParams.ordinal);
+    if (Number.isInteger(ord) && ord >= 1 && ord <= 20) clean.ordinal = ord;
   }
   if (
     typeof rawParams.listingId === "string" &&

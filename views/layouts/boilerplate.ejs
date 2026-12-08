@@ -26,9 +26,10 @@
         </div>
     <% } %>
 
-    <% const fullBleedPage = (typeof currentPath !== 'undefined' && currentPath === '/'); %>
+    <% const isIntentWorkspace = (typeof currentPath !== 'undefined' && currentPath === '/intent'); %>
+    <% const fullBleedPage = (typeof currentPath !== 'undefined' && (currentPath === '/' || isIntentWorkspace)); %>
     <% if (fullBleedPage) { %>
-        <main class="page-content">
+        <main class="page-content<%= isIntentWorkspace ? ' gs-intent-page-content' : '' %>">
             <%- body %>
         </main>
     <% } else { %>
@@ -39,7 +40,9 @@
         </main>
     <% } %>
 
-    <%- include("../includes/footer.ejs") %>
+    <% if (!isIntentWorkspace) { %>
+        <%- include("../includes/footer.ejs") %>
+    <% } %>
     <%- include("../includes/modals.ejs") %>
 
     <% const clientUserPayload = typeof currentUser !== 'undefined' && currentUser ? { id: String(currentUser._id), name: currentUser.name, email: currentUser.email, role: currentUser.role, savedCount: typeof savedIds !== 'undefined' ? savedIds.size : 0, savedIds: typeof savedIds !== 'undefined' ? Array.from(savedIds) : [] } : null; %>

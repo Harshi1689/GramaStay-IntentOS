@@ -1,12 +1,15 @@
 (() => {
   "use strict";
 
+  const claudeApp = document.getElementById("intentClaudeApp");
+  const initialSlot = document.getElementById("composerInitialSlot");
+  const composerDock = document.getElementById("intentComposerDock");
+  const recentDrawerBtn = document.getElementById("toggleRecentDrawerBtn");
+  const recentDrawer = document.getElementById("recentSessionsDrawer");
   const form = document.getElementById("intentWorkspaceForm");
   const promptInput = document.getElementById("intentPromptInput");
-  const previewBtn = document.getElementById("previewPlanBtn");
   const executeBtn = document.getElementById("executeIntentBtn");
   const clearContextBtn = document.getElementById("clearContextBtn");
-  const contextIndicator = document.getElementById("contextIndicator");
   const statusText = document.getElementById("workspaceStatusText");
   const outputRoot = document.getElementById("intentOutputRoot");
   const recentList = document.getElementById("recentExecutionsList");
@@ -22,114 +25,253 @@
       .replace(/'/g, "&#39;");
   }
 
-  function formatStatusLabel(status) {
-    return String(status || "pending").replace(/_/g, " ");
+  function setConversationMode(hasMessages) {
+    if (!claudeApp) return;
+    claudeApp.classList.toggle("has-messages", hasMessages);
+    claudeApp.classList.toggle("is-initial", !hasMessages);
+    if (composerDock) {
+      if (!hasMessages && initialSlot) {
+        initialSlot.appendChild(composerDock);
+      } else {
+        claudeApp.appendChild(composerDock);
+      }
+    }
+    if (clearContextBtn) {
+      clearContextBtn.classList.toggle("d-none", !hasMessages);
+    }
   }
 
-  function formatParserBadge(parserSource) {
-    if (parserSource === "local_rag") {
-      return `<span class="gs-status-badge gs-status-completed">Local Vector RAG</span>`;
-    }
-    if (parserSource === "local_nlp") {
-      return `<span class="gs-status-badge gs-status-completed">Local NLP Router</span>`;
-    }
-    if (parserSource === "deterministic_fallback") {
-      return `<span class="gs-status-badge gs-status-partial">Deterministic Fallback</span>`;
-    }
-    return `<span class="gs-status-badge gs-status-completed">Local Deterministic Engine</span>`;
+  function autoResizeTextarea() {
+    promptInput.style.height = "auto";
+    promptInput.style.height = `${Math.min(promptInput.scrollHeight, 180)}px`;
   }
 
-  function renderConstraintTags(params = {}) {
-    const chips = [];
-    if (params.title) chips.push(`Title: ${params.title}`);
-    if (params.location) {
-      const fullLoc = [params.location, params.state, params.country].filter(Boolean).join(", ");
-      chips.push(`Location: ${fullLoc}`);
+  promptInput.addEventListener("input", autoResizeTextarea);
+  promptInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!executeBtn.disabled && promptInput.value.trim()) {
+        runExecute(promptInput.value);
+      }
     }
-    const priceVal = params.price ?? params.maxPricePerNight ?? params.maxPrice;
-    if (priceVal !== undefined && priceVal !== null) {
-      chips.push(
-        params.price !== undefined
-          ? `Price/Night: ₹${Number(priceVal).toLocaleString("en-IN")}`
-          : `Max Price/Night: ₹${Number(priceVal).toLocaleString("en-IN")}`
-      );
-    }
-    if (params.minPrice !== undefined) {
-      chips.push(`Min Price: ₹${Number(params.minPrice).toLocaleString("en-IN")}`);
-    }
-    const guestCount = params.maxGuests ?? params.guests;
-    if (guestCount) chips.push(`Guests: ${guestCount}`);
-    if (params.checkIn) chips.push(`Check-in: ${params.checkIn}`);
-    if (params.checkOut) chips.push(`Check-out: ${params.checkOut}`);
-    if (params.propertyType) chips.push(`Type: ${params.propertyType}`);
-    if (params.hostName) chips.push(`Host: ${params.hostName}`);
-    if (params.limit) chips.push(`Limit: ${params.limit}`);
-    if (params.sort) chips.push(`Sort: ${params.sort}`);
-    if (params.selection) chips.push(`Selection: ${params.selection}`);
-    if (Array.isArray(params.amenities) && params.amenities.length) {
-      chips.push(`Amenities: ${params.amenities.join(", ")}`);
-    }
-    if (params.listingTitle) chips.push(`Target: "${params.listingTitle}"`);
-    if (params.listingId) chips.push(`Listing ID: ${params.listingId}`);
-    if (Array.isArray(params.compareBy) && params.compareBy.length) {
-      chips.push(`Compare by: ${params.compareBy.join(", ")}`);
-    }
-    if (chips.length === 0) {
-      return '<span class="small text-muted">No static filters — using action chain / session context</span>';
-    }
-    return chips.map((c) => `<span class="gs-tag">${escapeHtml(c)}</span>`).join(" ");
+  });
+
+  if (recentDrawerBtn && recentDrawer) {
+    recentDrawerBtn.addEventListener("click", () => {
+      const opening = recentDrawer.classList.contains("d-none");
+      recentDrawer.classList.toggle("d-none", !opening);
+      recentDrawerBtn.setAttribute("aria-expanded", opening ? "true" : "false");
+    });
   }
 
-  function renderWorkflowSteps(steps = []) {
+  // =========================================================================
+  // Friendly Execution Progress Labels
+  // =========================================================================
+  function getFriendlyProgressLabel(workflowPlan = []) {
+    const actions = workflowPlan.map((s) => s.action);
+    if (actions.includes("BOOK_STAY")) return "Preparing your booking...";
+    if (actions.includes("SAVE_PROPERTY")) return "Saving your selected stay...";
+    if (actions.includes("COMPARE_PROPERTIES")) return "Comparing properties...";
+    if (actions.includes("CHECK_AVAILABILITY")) return "Checking stay availability...";
+    if (actions.includes("NAVIGATE_PAGE") || actions.includes("INITIATE_PAYMENT")) {
+      return "Opening your requested page...";
+    }
+    if (actions.includes("SEARCH_LISTINGS") || actions.includes("FILTER_LISTINGS") || actions.includes("RANK_LISTINGS")) {
+      return "Searching for stays...";
+    }
+    return "Working on your request...";
+  }
+
+  // =========================================================================
+  // Human-Friendly Conversational Summary & Single-Error Mapping
+  // =========================================================================
+  function buildFriendlyAssistantMessage(exec) {
+    const er = exec.executionResult || {};
+    const errs = exec.errors || [];
+    const steps = Array.isArray(exec.workflowSteps) ? exec.workflowSteps : [];
+    const failedStep = steps.find((s) => s.status === "failed" || s.status === "unavailable");
+
+    // 1. Search feedback cards render their own heading/description cleanly
+    if (er.searchFeedback) {
+      return "";
+    }
+
+    // 2. Unsupported intent -> single warm conversational prompt
+    const isUnsupported =
+      exec.intentType === "UNKNOWN_INTENT" ||
+      steps.some((s) => s.action === "UNKNOWN_INTENT") ||
+      errs.some((e) => e.code === "UNSUPPORTED_ACTION");
+    if (isUnsupported) {
+      return "I couldn't understand that request. Could you rephrase it?";
+    }
+
+    // 3. Failure handling -> map once, never repeat or show raw backend jargon
+    if (exec.status === "failed" || errs.length > 0) {
+      const firstErr = errs[0] || {};
+      const code = String(firstErr.code || "");
+      const failedAction = failedStep?.action || "";
+
+      if (code === "UNAUTHENTICATED") {
+        return "Please sign in to continue with this request.";
+      }
+      if (code === "STAY_UNAVAILABLE") {
+        return "That homestay isn't available for your selected dates. Please try different dates or choose another stay.";
+      }
+      if (failedAction === "BOOK_STAY" || code.includes("BOOKING")) {
+        return "I couldn't complete your booking. Please try again.";
+      }
+      if (failedAction === "SAVE_PROPERTY") {
+        return "I couldn't save that stay. Please try again.";
+      }
+      if (failedAction === "NAVIGATE_PAGE" || failedAction === "INITIATE_PAYMENT") {
+        return "I couldn't open that page. Please try again.";
+      }
+      if (failedAction === "SEARCH_LISTINGS" || failedAction === "FILTER_LISTINGS") {
+        return "No stays matched your requirements. Try changing your budget or location.";
+      }
+      return "I couldn't complete that action. Please try again.";
+    }
+
+    // 4. Clarification required -> friendly question without dev boilerplate
+    if (exec.status === "requires_clarification") {
+      if (er.selectionPrompt) {
+        return "I found a few options for you. Choose a homestay below to continue:";
+      }
+      if (er.bookingConfirmationPayload) {
+        return `Here is your booking summary for ${er.bookingConfirmationPayload.listingTitle}. Review and confirm below:`;
+      }
+      if (er.redirectTo && er.requiresAuthRedirect) {
+        return "Please sign in to open that page.";
+      }
+      const clarifiedStep = steps.find((s) => s.status === "requires_clarification");
+      if (clarifiedStep?.action === "CLARIFY_REQUEST") {
+        const reason = clarifiedStep.detail || exec.clarificationQuestion || "";
+        if (/destination|location|which/i.test(reason)) {
+          return "I can help with that. Which location are you looking for?";
+        }
+        if (/check-in|check-out|date/i.test(reason)) {
+          return reason;
+        }
+        return "I can help with that. Could you share a few more details like your destination or dates?";
+      }
+      return clarifiedStep?.detail || "I need a bit more information before continuing.";
+    }
+
+    // 5. Success -> natural conversational confirmation
+    const params = exec.extractedParams || {};
+    const constraintParts = [];
+    if (params.location) constraintParts.push(`in ${params.location}`);
+    if (params.maxPricePerNight) {
+      constraintParts.push(`under ₹${Number(params.maxPricePerNight).toLocaleString("en-IN")} per night`);
+    }
+    const constraintPhrase = constraintParts.length ? ` ${constraintParts.join(" ")}` : "";
+    const stayNoun = (count) => {
+      const base = params.propertyType ? String(params.propertyType).toLowerCase() : "stay";
+      return count === 1 ? base : `${base}s`;
+    };
+
+    if (er.ragAnswer?.answer) {
+      return "";
+    }
+    if (er.redirectTo === "/saved" && er.bookingRecord?.status === "confirmed") {
+      return `Your booking for ${er.bookingRecord.listingTitle} is confirmed. Opening your saved stays now...`;
+    }
+    if (er.redirectTo === "/saved" && er.savedListing) {
+      return `Successfully saved ${er.savedListing.title}. Opening your saved stays now...`;
+    }
+    if (er.redirectTo === "/saved") {
+      return "Here are your saved stays.";
+    }
+    if (er.redirectTo && er.redirectTo.startsWith("/payment") && er.bookingRecord) {
+      return `Your booking for ${er.bookingRecord.listingTitle} has been created. Continue to payment.`;
+    }
+    if (er.redirectTo) {
+      const destLabel = er.actionLink?.label || "your requested page";
+      return `Opening ${destLabel} now...`;
+    }
+    if (er.bookingRecord?.status === "confirmed") {
+      return `Your booking for ${er.bookingRecord.listingTitle} (${er.bookingRecord.checkIn} to ${er.bookingRecord.checkOut}) is confirmed.`;
+    }
+    if (er.bookingRecord?.status === "pending_payment") {
+      return `Your booking for ${er.bookingRecord.listingTitle} has been created. Continue to payment.`;
+    }
+    if (er.bookingRecord?.status === "cancelled") {
+      return `Your pending booking for ${er.bookingRecord.listingTitle} has been cancelled.`;
+    }
+    if (er.savedListing) {
+      return `Successfully saved ${er.savedListing.title}.`;
+    }
+    if (er.unsavedListing) {
+      return `Removed ${er.unsavedListing.title} from your saved stays.`;
+    }
+    if (er.comparison?.listings?.length) {
+      const count = er.comparison.listings.length;
+      const basedOn = /price|facilit|amenit/i.test(exec.rawPrompt || "")
+        ? " I've compared them based on price and facilities."
+        : " Here is a side-by-side comparison:";
+      return `Here are ${count} ${stayNoun(count)}${constraintPhrase}.${basedOn}`;
+    }
+    if (er.focusedListing && (!er.listings || er.listings.length <= 1)) {
+      return `Here are the details for ${er.focusedListing.title}:`;
+    }
+    if (er.listings?.length) {
+      const count = er.listings.length;
+      return `Found ${count} ${stayNoun(count)}${constraintPhrase} matching your requirements.`;
+    }
+    if (Array.isArray(er.listings) && er.listings.length === 0) {
+      return "No stays matched your requirements. Try changing your budget or location.";
+    }
+    if (er.listingDraft) {
+      return `I prepared your stay details for ${er.listingDraft.title || "your new listing"}. Review and continue below:`;
+    }
+    return "Done! Here is what I found for you.";
+  }
+
+  function isSavedStay(id) {
+    const saved = window.GRAMASTAY_USER?.savedIds;
+    return Array.isArray(saved) && saved.includes(String(id));
+  }
+
+  function renderSaveStayButton(listingId) {
+    const saved = isSavedStay(listingId);
+    const idAttr = escapeHtml(listingId);
+    const authAttr = window.GRAMASTAY_USER ? "" : `data-auth-save="${idAttr}"`;
     return `
-      <div class="gs-workflow-list">
-        ${steps
-          .map(
-            (step, idx) => `
-          <div class="gs-wf-step is-${escapeHtml(step.status)}">
-            <div class="gs-wf-step-main">
-              <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                <span class="gs-tag fw-semibold">${escapeHtml(step.workflowAction || step.action || step.operation)}</span>
-                ${
-                  Array.isArray(step.dependsOn) && step.dependsOn.length > 0
-                    ? `<span class="small text-muted">dependsOn: <code>${escapeHtml(step.dependsOn.join(", "))}</code></span>`
-                    : `<span class="small text-muted">root action</span>`
-                }
-              </div>
-              <div class="fw-semibold small">${idx + 1}. ${escapeHtml(step.title)}</div>
-              ${
-                step.detail
-                  ? `<div class="small text-muted mt-1 gs-readable-copy">${escapeHtml(step.detail)}</div>`
-                  : ""
-              }
-            </div>
-            <div class="gs-wf-step-meta">
-              <span class="gs-status-badge gs-status-${escapeHtml(step.status)}">
-                ${escapeHtml(formatStatusLabel(step.status))}
-              </span>
-              ${
-                step.durationMs
-                  ? `<div class="small text-muted mt-1">${step.durationMs} ms</div>`
-                  : ""
-              }
-            </div>
-          </div>
-        `
-          )
-          .join("")}
-      </div>
+      <button
+        type="button"
+        class="gs-btn gs-btn-outline gs-btn-sm js-save-toggle ${saved ? "is-saved" : ""}"
+        data-listing-id="${idAttr}"
+        ${authAttr}
+        title="${saved ? "Remove from saved" : "Save stay"}"
+      >
+        <i class="${saved ? "fa-solid" : "fa-regular"} fa-bookmark me-1"></i>
+        <span class="js-save-label">${saved ? "Saved" : "Save Stay"}</span>
+      </button>
     `;
   }
 
+  function renderBookNowButton(listing) {
+    return `
+      <button
+        type="button"
+        class="gs-btn gs-btn-outline gs-btn-sm js-book-stay-btn"
+        data-listing-id="${escapeHtml(listing._id)}"
+        data-title="${escapeHtml(listing.title)}"
+      >
+        Book Now
+      </button>
+    `;
+  }
+
+  // =========================================================================
+  // Clean Result Card Renderers
+  // =========================================================================
   function renderSelectionPromptPanel(selectionPrompt, rawPrompt) {
     if (!selectionPrompt || !Array.isArray(selectionPrompt.options) || !selectionPrompt.options.length) {
       return "";
     }
     return `
-      <section class="gs-detail-panel border-warning-subtle">
-        <div class="gs-eyebrow mb-1">Selection Required</div>
-        <h2 class="gs-detail-heading">Choose a Homestay to Save &amp; Book</h2>
-        <p class="small text-muted gs-readable-copy mb-3">${escapeHtml(selectionPrompt.message)}</p>
+      <section class="gs-detail-panel">
         <div class="row row-cols-1 row-cols-md-3 g-3">
           ${selectionPrompt.options
             .map((opt) => {
@@ -139,7 +281,7 @@
                   <div class="border rounded p-3 h-100 d-flex flex-column ${isRec ? "border-success bg-light" : "bg-white"}">
                     <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
                       <span class="small fw-semibold" style="color: var(--brand-forest);">${escapeHtml(opt.location)}</span>
-                      ${isRec ? '<span class="gs-status-badge gs-status-completed">Recommended</span>' : ""}
+                      ${isRec ? '<span class="gs-tag">Recommended</span>' : ""}
                     </div>
                     <div class="fw-semibold mb-1">${escapeHtml(opt.title)}</div>
                     <div class="small mb-2">
@@ -173,29 +315,33 @@
 
   function renderBookingPanel(bookingSummary, bookingConfirmationPayload, bookingRecord) {
     if (bookingRecord) {
+      const isPending = bookingRecord.status === "pending_payment";
+      const isCancelled = bookingRecord.status === "cancelled";
+      const heading = isPending
+        ? "Booking Prepared — Opening Checkout"
+        : isCancelled
+        ? "Booking Cancelled"
+        : "Booking Confirmed";
+
       return `
-        <section class="gs-detail-panel border-success">
+        <section class="gs-detail-panel ${isCancelled ? "" : "border-success"}">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-            <div>
-              <div class="gs-eyebrow mb-1">Database Verified</div>
-              <h2 class="gs-detail-heading mb-0">Booking Confirmed</h2>
-            </div>
-            <span class="gs-status-badge gs-status-completed">${escapeHtml(bookingRecord.status)}</span>
+            <h2 class="gs-detail-heading mb-0">${heading}</h2>
+            <span class="gs-tag">Ref: ${escapeHtml(bookingRecord.referenceCode)}</span>
           </div>
-          <p class="small text-muted mb-3">
-            Your booking has been persisted and verified in MongoDB.
-          </p>
           <div class="row g-2 small mb-3">
-            <div class="col-sm-6"><strong>Reference:</strong> <code>${escapeHtml(bookingRecord.referenceCode)}</code></div>
-            <div class="col-sm-6"><strong>Booking ID:</strong> <code>${escapeHtml(bookingRecord.bookingId)}</code></div>
-            <div class="col-sm-6"><strong>Property:</strong> ${escapeHtml(bookingRecord.listingTitle)} (${escapeHtml(bookingRecord.location)})</div>
+            <div class="col-sm-6"><strong>Stay:</strong> ${escapeHtml(bookingRecord.listingTitle)} (${escapeHtml(bookingRecord.location)})</div>
             <div class="col-sm-6"><strong>Guests:</strong> ${escapeHtml(bookingRecord.guests)}</div>
             <div class="col-sm-6"><strong>Check-in:</strong> ${escapeHtml(bookingRecord.checkIn)}</div>
             <div class="col-sm-6"><strong>Check-out:</strong> ${escapeHtml(bookingRecord.checkOut)} (${escapeHtml(bookingRecord.nights)} ${bookingRecord.nights === 1 ? "night" : "nights"})</div>
-            <div class="col-sm-6"><strong>Total Paid / Quoted:</strong> &#8377;${Number(bookingRecord.totalPrice).toLocaleString("en-IN")}</div>
+            <div class="col-sm-6"><strong>${isPending ? "Total Payable" : "Total"}:</strong> &#8377;${Number(bookingRecord.totalPrice).toLocaleString("en-IN")}</div>
           </div>
           <div class="d-flex flex-wrap gap-2">
-            <a href="/profile" class="gs-btn gs-btn-primary gs-btn-sm">View in Profile</a>
+            ${
+              isPending
+                ? `<a href="/payment?bookingId=${escapeHtml(bookingRecord.bookingId)}" class="gs-btn gs-btn-primary gs-btn-sm">Go to Payment</a>`
+                : `<a href="/bookings" class="gs-btn gs-btn-primary gs-btn-sm">View My Bookings</a>`
+            }
             <a href="/listings/${escapeHtml(bookingRecord.listingId)}" class="gs-btn gs-btn-outline gs-btn-sm">View Property</a>
           </div>
         </section>
@@ -206,17 +352,8 @@
     const sum = bookingSummary || bookingConfirmationPayload;
 
     return `
-      <section class="gs-detail-panel border-success-subtle">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-          <div>
-            <div class="gs-eyebrow mb-1">Booking Summary</div>
-            <h2 class="gs-detail-heading mb-0">${escapeHtml(sum.title || sum.listingTitle)}</h2>
-          </div>
-          <span class="gs-status-badge gs-status-requires_clarification">
-            ${bookingConfirmationPayload ? "Confirmation Required" : "Summary Ready"}
-          </span>
-        </div>
-
+      <section class="gs-detail-panel">
+        <h2 class="gs-detail-heading mb-3">${escapeHtml(sum.title || sum.listingTitle)}</h2>
         <div class="row g-2 small mb-3">
           <div class="col-sm-6"><strong>Check-in:</strong> ${escapeHtml(sum.checkIn)}</div>
           <div class="col-sm-6"><strong>Check-out:</strong> ${escapeHtml(sum.checkOut)}</div>
@@ -225,28 +362,20 @@
           <div class="col-sm-6"><strong>Nightly Rate:</strong> &#8377;${Number(sum.pricePerNight).toLocaleString("en-IN")}</div>
           <div class="col-sm-6"><strong>Total Price:</strong> &#8377;${Number(sum.totalPrice).toLocaleString("en-IN")}</div>
         </div>
-
         ${
           bookingConfirmationPayload
             ? `
           <div class="d-flex flex-wrap gap-2">
             <button
               type="button"
-              id="confirmBookingBtn"
-              class="gs-btn gs-btn-primary gs-btn-sm"
+              class="gs-btn gs-btn-primary gs-btn-sm js-confirm-booking-btn"
               data-prompt="${escapeHtml(bookingConfirmationPayload.rawPrompt)}"
               data-listing-id="${escapeHtml(bookingConfirmationPayload.listingId)}"
             >
               Confirm &amp; Book Stay (&#8377;${Number(bookingConfirmationPayload.totalPrice).toLocaleString("en-IN")})
             </button>
-            <a
-              href="/payment?listingId=${escapeHtml(bookingConfirmationPayload.listingId)}&checkIn=${escapeHtml(bookingConfirmationPayload.checkIn)}&checkOut=${escapeHtml(bookingConfirmationPayload.checkOut)}&guests=${escapeHtml(bookingConfirmationPayload.guests)}"
-              class="gs-btn gs-btn-outline gs-btn-sm"
-            >
-              Proceed to Payment
-            </a>
             <a href="/listings/${escapeHtml(bookingConfirmationPayload.listingId)}" class="gs-btn gs-btn-outline gs-btn-sm">
-              Inspect Property
+              View Property
             </a>
           </div>
         `
@@ -263,19 +392,18 @@
     return `
       <section class="gs-detail-panel">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-          <div>
-            <div class="gs-eyebrow mb-1">Selected Property Spotlight</div>
-            <h2 class="gs-detail-heading mb-0">${escapeHtml(listing.title)}</h2>
-          </div>
+          <h2 class="gs-detail-heading mb-0">${escapeHtml(listing.title)}</h2>
           <div class="d-flex align-items-center gap-2">
             ${
               isAlsoSaved
-                ? `<span class="gs-status-badge gs-status-completed"><i class="fa-solid fa-bookmark me-1"></i>Saved to Shortlist</span>`
+                ? `<span class="gs-tag"><i class="fa-solid fa-bookmark me-1 text-success"></i>Saved</span>`
                 : ""
             }
             <a href="/listings/${escapeHtml(listing._id)}" class="gs-btn gs-btn-primary gs-btn-sm">
-              Open Full Property Page
+              View Details
             </a>
+            ${renderSaveStayButton(listing._id)}
+            ${renderBookNowButton(listing)}
           </div>
         </div>
 
@@ -285,12 +413,12 @@
               src="${escapeHtml(listing.image?.url || "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800")}"
               alt="${escapeHtml(listing.title)}"
               class="w-100 rounded border"
-              style="height: 210px; object-fit: cover;"
+              style="height: 200px; object-fit: cover;"
             />
           </div>
           <div class="col-md-7">
             <div class="gs-stay-loc mb-1">
-              ${escapeHtml(listing.location)}${listing.state ? ", " + escapeHtml(listing.state) : ""}, ${escapeHtml(listing.country || "India")}
+              ${escapeHtml(listing.location)}${listing.state ? ", " + escapeHtml(listing.state) : ""}
             </div>
             <p class="small text-muted mb-2">${escapeHtml(listing.description || "")}</p>
             <div class="d-flex flex-wrap gap-2 mb-2">
@@ -299,7 +427,7 @@
               <span class="gs-tag">Up to ${escapeHtml(listing.maxGuests || 2)} guests</span>
               ${
                 listing.rating !== null && listing.rating !== undefined
-                  ? `<span class="gs-tag"><i class="fa-solid fa-star text-success me-1"></i>${listing.rating.toFixed(1)} (${listing.reviewCount || 0})</span>`
+                  ? `<span class="gs-tag"><i class="fa-solid fa-star text-success me-1"></i>${listing.rating.toFixed(1)}</span>`
                   : ""
               }
             </div>
@@ -313,51 +441,44 @@
   }
 
   function renderComparisonPanel(comparison) {
-    if (!comparison || !comparison.listings || comparison.listings.length === 0) {
+    if (!comparison || !Array.isArray(comparison.listings) || !comparison.listings.length) {
       return "";
     }
     const items = comparison.listings;
-    const idsParam = items.map((i) => i._id).join(",");
-    const hl = comparison.highlights || {};
-
     return `
       <section class="gs-detail-panel">
-        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
-          <div>
-            <div class="gs-eyebrow mb-1">Adaptive Comparison View</div>
-            <h2 class="gs-detail-heading mb-0">Side-by-Side Comparison (${items.length} Stays)</h2>
-          </div>
-          <a href="/compare?ids=${encodeURIComponent(idsParam)}" class="gs-btn gs-btn-outline gs-btn-sm">
-            Open Full Comparison Workspace
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h2 class="gs-detail-heading mb-0">Side-by-Side Comparison (${items.length})</h2>
+          <a href="/compare?ids=${encodeURIComponent(items.map((l) => l._id).join(","))}" class="gs-btn gs-btn-outline gs-btn-sm">
+            Open Full Comparison
           </a>
         </div>
 
         ${
-          comparison.differences && comparison.differences.length
+          Array.isArray(comparison.insights) && comparison.insights.length
             ? `
-          <div class="gs-intent-banner mb-3">
-            <strong>Key Differences:</strong>
-            <ul class="mb-0 mt-1 ps-3">
-              ${comparison.differences.map((d) => `<li>${escapeHtml(d)}</li>`).join("")}
+          <div class="p-3 rounded border mb-3" style="background-color: var(--bg-stone);">
+            <ul class="mb-0 small ps-3">
+              ${comparison.insights.map((ins) => `<li>${escapeHtml(ins)}</li>`).join("")}
             </ul>
           </div>
         `
             : ""
         }
 
-        <div class="gs-compare-table-wrap">
+        <div class="table-responsive">
           <table class="gs-compare-table">
             <thead>
               <tr>
-                <th scope="col">Criteria</th>
+                <th>Criteria</th>
                 ${items
                   .map(
                     (l) => `
-                  <th scope="col">
-                    <img src="${escapeHtml(l.image?.url || "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800")}" alt="${escapeHtml(l.title)}" class="gs-compare-thumb" />
-                    <a href="/listings/${escapeHtml(l._id)}" class="text-dark text-decoration-none d-block">${escapeHtml(l.title)}</a>
-                    <div class="small fw-normal text-muted">${escapeHtml(l.location)}</div>
-                  </th>
+                  <td>
+                    <img src="${escapeHtml(l.imageUrl || "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800")}" class="gs-compare-thumb" alt="${escapeHtml(l.title)}" />
+                    <div class="fw-semibold">${escapeHtml(l.title)}</div>
+                    <div class="small text-muted">${escapeHtml(l.location)}</div>
+                  </td>
                 `
                   )
                   .join("")}
@@ -368,12 +489,8 @@
                 <th>Price / Night</th>
                 ${items
                   .map(
-                    (l) => `
-                  <td class="${String(l._id) === hl.lowestPriceId ? "gs-highlight-cell" : ""}">
-                    &#8377;${Number(l.price).toLocaleString("en-IN")}
-                    ${String(l._id) === hl.lowestPriceId && items.length > 1 ? '<div class="small text-success">Lowest rate</div>' : ""}
-                  </td>
-                `
+                    (l) =>
+                      `<td class="fw-bold">&#8377;${Number(l.price).toLocaleString("en-IN")}</td>`
                   )
                   .join("")}
               </tr>
@@ -381,15 +498,11 @@
                 comparison.nights
                   ? `
                 <tr>
-                  <th>Total (${comparison.nights} ${comparison.nights === 1 ? "night" : "nights"})</th>
+                  <th>${comparison.nights}-Night Total</th>
                   ${items
                     .map(
-                      (l) => `
-                    <td class="${String(l._id) === hl.lowestPriceId ? "gs-highlight-cell" : ""}">
-                      &#8377;${Number(l.totalPrice ?? l.price * comparison.nights).toLocaleString("en-IN")}
-                      ${comparison.checkIn ? `<div class="small text-muted">${escapeHtml(comparison.checkIn)} &rarr; ${escapeHtml(comparison.checkOut)}</div>` : ""}
-                    </td>
-                  `
+                      (l) =>
+                        `<td class="fw-semibold" style="color: var(--brand-forest);">&#8377;${Number(l.totalPrice).toLocaleString("en-IN")}</td>`
                     )
                     .join("")}
                 </tr>
@@ -397,25 +510,11 @@
                   : ""
               }
               <tr>
-                <th>Availability</th>
+                <th>Rating</th>
                 ${items
                   .map(
                     (l) =>
-                      `<td>${escapeHtml(l.availabilityReason || (l.isAvailable !== false ? "Available" : "Unavailable"))}</td>`
-                  )
-                  .join("")}
-              </tr>
-              <tr>
-                <th>Capacity</th>
-                ${items.map((l) => `<td>Up to ${escapeHtml(l.maxGuests || 2)} guests</td>`).join("")}
-              </tr>
-              <tr>
-                <th>Verified Rating</th>
-                ${items
-                  .map((l) =>
-                    l.rating !== null && l.rating !== undefined
-                      ? `<td class="${String(l._id) === hl.highestRatedId ? "gs-highlight-cell" : ""}">${l.rating.toFixed(1)} / 5 (${l.reviewCount || 0})</td>`
-                      : `<td class="text-muted">No ratings yet</td>`
+                      `<td>${l.rating !== null && l.rating !== undefined ? `${l.rating.toFixed(1)} &#9733;` : "New"}</td>`
                   )
                   .join("")}
               </tr>
@@ -426,7 +525,7 @@
                     (l) => `
                   <td>
                     <div class="d-flex flex-wrap gap-1">
-                      ${(l.amenities || []).map((a) => `<span class="gs-tag">${escapeHtml(a)}</span>`).join("") || '<span class="text-muted">None listed</span>'}
+                      ${(l.amenities || []).map((a) => `<span class="gs-tag">${escapeHtml(a)}</span>`).join("") || '<span class="text-muted">—</span>'}
                     </div>
                   </td>
                 `
@@ -434,12 +533,16 @@
                   .join("")}
               </tr>
               <tr>
-                <th>Action</th>
+                <th></th>
                 ${items
                   .map(
                     (l) => `
                   <td>
-                    <a href="/listings/${escapeHtml(l._id)}" class="gs-btn gs-btn-primary gs-btn-sm">View Details</a>
+                    <div class="d-flex flex-wrap gap-1">
+                      <a href="/listings/${escapeHtml(l._id)}" class="gs-btn gs-btn-primary gs-btn-sm">View Details</a>
+                      ${renderSaveStayButton(l._id)}
+                      ${renderBookNowButton(l)}
+                    </div>
                   </td>
                 `
                   )
@@ -457,10 +560,10 @@
     return `
       <section class="gs-detail-panel">
         <div class="d-flex justify-content-between align-items-center mb-3">
-          <h2 class="gs-detail-heading mb-0">Matched Accommodations (${listings.length})</h2>
+          <h2 class="gs-detail-heading mb-0">Matching Stays (${listings.length})</h2>
           ${
             listings.length >= 2
-              ? `<a href="/compare?ids=${encodeURIComponent(listings.slice(0, 4).map((l) => l._id).join(","))}" class="gs-btn gs-btn-outline gs-btn-sm">Compare These</a>`
+              ? `<a href="/compare?ids=${encodeURIComponent(listings.slice(0, 4).map((l) => l._id).join(","))}" class="gs-btn gs-btn-outline gs-btn-sm">Compare Stays</a>`
               : ""
           }
         </div>
@@ -469,25 +572,30 @@
             .map(
               (l) => `
             <div class="col">
-              <article class="gs-stay-card">
+              <article class="gs-stay-card h-100 d-flex flex-column">
                 <a href="/listings/${escapeHtml(l._id)}" class="gs-stay-media">
                   <img src="${escapeHtml(l.image?.url || "https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800")}" class="gs-stay-img" alt="${escapeHtml(l.title)}" />
                   <span class="gs-stay-type-pill">${escapeHtml(l.propertyType || "homestay")}</span>
                 </a>
-                <div class="gs-stay-body">
+                <div class="gs-stay-body d-flex flex-column flex-grow-1">
                   <div class="gs-stay-loc">${escapeHtml(l.location)}${l.state ? ", " + escapeHtml(l.state) : ""}</div>
                   <h3 class="gs-stay-title"><a href="/listings/${escapeHtml(l._id)}">${escapeHtml(l.title)}</a></h3>
                   <div class="gs-amenity-row">
                     <span class="gs-tag">Up to ${escapeHtml(l.maxGuests || 2)} guests</span>
                     ${(l.amenities || []).slice(0, 3).map((am) => `<span class="gs-tag">${escapeHtml(am)}</span>`).join("")}
                   </div>
-                  <div class="gs-stay-footer">
+                  <div class="gs-stay-footer mb-2">
                     <div class="gs-price">&#8377;${Number(l.price).toLocaleString("en-IN")} <span>/ night</span></div>
                     ${
                       l.rating !== null && l.rating !== undefined
                         ? `<div class="gs-rating"><i class="fa-solid fa-star text-success me-1"></i>${l.rating.toFixed(1)}</div>`
                         : ""
                     }
+                  </div>
+                  <div class="d-flex flex-wrap gap-2 mt-auto pt-2 border-top">
+                    <a href="/listings/${escapeHtml(l._id)}" class="gs-btn gs-btn-primary gs-btn-sm">View Details</a>
+                    ${renderSaveStayButton(l._id)}
+                    ${renderBookNowButton(l)}
                   </div>
                 </div>
               </article>
@@ -509,12 +617,8 @@
     } else {
       parts.push(`Find stays in ${destination}`);
     }
-    if (preserved.guests) {
-      parts.push(`for ${preserved.guests} guests`);
-    }
-    if (preserved.maxPricePerNight) {
-      parts.push(`under ₹${Number(preserved.maxPricePerNight)}`);
-    }
+    if (preserved.guests) parts.push(`for ${preserved.guests} guests`);
+    if (preserved.maxPricePerNight) parts.push(`under ₹${Number(preserved.maxPricePerNight)}`);
     if (Array.isArray(preserved.amenities) && preserved.amenities.length > 0) {
       parts.push(`with ${preserved.amenities.join(" and ")}`);
     }
@@ -522,28 +626,6 @@
       parts.push(`check in ${preserved.checkIn} check out ${preserved.checkOut}`);
     }
     return parts.join(", ");
-  }
-
-  function getFriendlyStatusMeta(status, searchFeedback) {
-    if (searchFeedback) {
-      return {
-        label: searchFeedback.statusLabel || "No matches",
-        badgeClass: "gs-status-no_matches",
-      };
-    }
-    if (status === "failed") {
-      return { label: "Action needed", badgeClass: "gs-status-action_needed" };
-    }
-    if (status === "requires_clarification") {
-      return { label: "Action needed", badgeClass: "gs-status-requires_clarification" };
-    }
-    if (status === "unavailable") {
-      return { label: "Unavailable", badgeClass: "gs-status-action_needed" };
-    }
-    if (status === "partial" || status === "partial_match") {
-      return { label: "Partial match", badgeClass: "gs-status-partial" };
-    }
-    return { label: formatStatusLabel(status), badgeClass: `gs-status-${status || "pending"}` };
   }
 
   function renderDestinationChips(destinations = [], preservedParams = {}) {
@@ -582,11 +664,7 @@
       </div>
       ${
         hasMore
-          ? `
-        <button type="button" class="gs-btn gs-btn-outline gs-btn-sm mt-3 js-toggle-all-dests" data-total="${destinations.length}">
-          View all destinations (${destinations.length})
-        </button>
-      `
+          ? `<button type="button" class="gs-btn gs-btn-outline gs-btn-sm mt-3 js-toggle-all-dests" data-total="${destinations.length}">View all destinations (${destinations.length})</button>`
           : ""
       }
     `;
@@ -596,11 +674,7 @@
     if (!feedback) return "";
     const isUnsupported = feedback.type === "unsupported_destination";
     const isFilters = feedback.type === "restrictive_filters";
-    const iconClass = isUnsupported
-      ? "fa-location-dot"
-      : isFilters
-      ? "fa-sliders"
-      : "fa-calendar-xmark";
+    const iconClass = isUnsupported ? "fa-location-dot" : isFilters ? "fa-sliders" : "fa-calendar-xmark";
     const preserved = feedback.preservedParams || {};
     const clearFiltersPrompt = feedback.requestedLocation
       ? `Find stays in ${feedback.requestedLocation}`
@@ -618,18 +692,11 @@
               <p class="gs-empty-desc">${escapeHtml(feedback.description)}</p>
             </div>
           </div>
-          <span class="gs-status-badge gs-status-no_matches">
-            ${escapeHtml(feedback.statusLabel || "No matches")}
-          </span>
         </div>
 
         ${
           Array.isArray(feedback.suggestions) && feedback.suggestions.length > 0
-            ? `
-          <ul class="gs-empty-suggestions">
-            ${feedback.suggestions.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}
-          </ul>
-        `
+            ? `<ul class="gs-empty-suggestions">${feedback.suggestions.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>`
             : ""
         }
 
@@ -637,14 +704,8 @@
           !isUnsupported
             ? `
           <div class="d-flex flex-wrap gap-2 mt-3">
-            <button type="button" class="gs-btn gs-btn-primary gs-btn-sm js-edit-search-btn">
-              Edit search
-            </button>
-            <button
-              type="button"
-              class="gs-btn gs-btn-outline gs-btn-sm js-clear-filters-btn"
-              data-prompt="${escapeHtml(clearFiltersPrompt)}"
-            >
+            <button type="button" class="gs-btn gs-btn-primary gs-btn-sm js-edit-search-btn">Edit search</button>
+            <button type="button" class="gs-btn gs-btn-outline gs-btn-sm js-clear-filters-btn" data-prompt="${escapeHtml(clearFiltersPrompt)}">
               ${feedback.requestedLocation ? `Show all stays in ${escapeHtml(feedback.requestedLocation)}` : "Clear filters"}
             </button>
           </div>
@@ -663,63 +724,28 @@
 
   function renderServerErrorCard() {
     return `
-      <section class="gs-empty-feedback" role="alert">
-        <div class="gs-empty-feedback-top">
-          <div class="d-flex align-items-start gap-3">
-            <span class="gs-empty-icon-wrap" aria-hidden="true">
-              <i class="fa-solid fa-wifi"></i>
-            </span>
-            <div>
-              <h2 class="gs-empty-title">Something went wrong</h2>
-              <p class="gs-empty-desc">We couldn't load your stays right now. Please try again.</p>
-            </div>
-          </div>
-          <span class="gs-status-badge gs-status-action_needed">Action needed</span>
-        </div>
-        <div class="d-flex flex-wrap gap-2 mt-3">
-          <button type="button" id="retryIntentBtn" class="gs-btn gs-btn-primary gs-btn-sm">
-            Retry
-          </button>
-          <button type="button" class="gs-btn gs-btn-outline gs-btn-sm js-edit-search-btn">
-            Edit search
-          </button>
-        </div>
-      </section>
+      <p class="gs-claude-summary-lead mb-2">Something didn't connect cleanly right now. Please try again.</p>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" id="retryIntentBtn" class="gs-btn gs-btn-primary gs-btn-sm">Try Again</button>
+      </div>
     `;
   }
 
   function renderListingDraftCard(draft, actionLink) {
     if (!draft || (!draft.title && !draft.location && !draft.price)) return "";
     const href = actionLink?.href || "/listings/new";
-    const label = actionLink?.label || "Create Listing";
+    const label = actionLink?.label || "Review & Publish Stay";
     return `
-      <section class="gs-detail-panel border-success-subtle">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-          <div>
-            <div class="gs-eyebrow mb-1">Extracted Listing Draft</div>
-            <h2 class="gs-detail-heading mb-0">${escapeHtml(draft.title || "New Stay Listing")}</h2>
-          </div>
-          <span class="gs-status-badge gs-status-completed">Ready to Review</span>
-        </div>
-        ${draft.description ? `<p class="small text-muted gs-readable-copy mb-3">${escapeHtml(draft.description)}</p>` : ""}
+      <section class="gs-detail-panel">
+        <h2 class="gs-detail-heading mb-2">${escapeHtml(draft.title || "New Stay Draft")}</h2>
+        ${draft.description ? `<p class="small text-muted mb-3">${escapeHtml(draft.description)}</p>` : ""}
         <div class="row g-2 small mb-3">
           ${draft.location ? `<div class="col-sm-6"><strong>Location:</strong> ${escapeHtml([draft.location, draft.state, draft.country].filter(Boolean).join(", "))}</div>` : ""}
           ${draft.price !== undefined && draft.price !== null ? `<div class="col-sm-6"><strong>Nightly Price:</strong> &#8377;${Number(draft.price).toLocaleString("en-IN")}</div>` : ""}
-          ${draft.propertyType ? `<div class="col-sm-6"><strong>Property Type:</strong> ${escapeHtml(draft.propertyType)}</div>` : ""}
           ${draft.maxGuests ? `<div class="col-sm-6"><strong>Max Guests:</strong> ${escapeHtml(draft.maxGuests)}</div>` : ""}
-          ${draft.checkIn ? `<div class="col-sm-6"><strong>Check-in:</strong> ${escapeHtml(draft.checkIn)}</div>` : ""}
-          ${draft.checkOut ? `<div class="col-sm-6"><strong>Check-out:</strong> ${escapeHtml(draft.checkOut)}</div>` : ""}
-          ${draft.hostName ? `<div class="col-sm-6"><strong>Host Name:</strong> ${escapeHtml(draft.hostName)}</div>` : ""}
-          ${Array.isArray(draft.houseRules) && draft.houseRules.length ? `<div class="col-12"><strong>House Rules:</strong> ${escapeHtml(draft.houseRules.join(", "))}</div>` : ""}
+          ${draft.checkIn && draft.checkOut ? `<div class="col-sm-6"><strong>Dates:</strong> ${escapeHtml(draft.checkIn)} to ${escapeHtml(draft.checkOut)}</div>` : ""}
         </div>
-        ${
-          Array.isArray(draft.amenities) && draft.amenities.length
-            ? `<div class="d-flex flex-wrap gap-1 mb-3">${draft.amenities.map((a) => `<span class="gs-tag">${escapeHtml(a)}</span>`).join("")}</div>`
-            : ""
-        }
-        <a href="${escapeHtml(href)}" class="gs-btn gs-btn-primary gs-btn-sm js-open-create-form">
-          ${escapeHtml(label)} &amp; Pre-fill Form
-        </a>
+        <a href="${escapeHtml(href)}" class="gs-btn gs-btn-primary gs-btn-sm">${escapeHtml(label)}</a>
       </section>
     `;
   }
@@ -727,47 +753,28 @@
   function renderRagAnswerPanel(ragAnswer) {
     if (!ragAnswer || !ragAnswer.answer) return "";
     return `
-      <section class="gs-detail-panel border-success-subtle">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-          <div>
-            <div class="gs-eyebrow mb-1">Local Vector RAG Knowledge Answer</div>
-            <h2 class="gs-detail-heading mb-0">${escapeHtml(ragAnswer.query)}</h2>
-          </div>
-          <span class="gs-status-badge gs-status-completed">Grounded Answer</span>
+      <div class="gs-claude-summary-lead mb-3" style="white-space: pre-line;">${escapeHtml(ragAnswer.answer)}</div>
+      ${
+        Array.isArray(ragAnswer.sources) && ragAnswer.sources.length > 0
+          ? `
+        <div class="d-flex flex-wrap gap-2">
+          ${ragAnswer.sources
+            .slice(0, 3)
+            .map((src) => (src.url ? `<a href="${escapeHtml(src.url)}" class="gs-btn gs-btn-outline gs-btn-sm">${escapeHtml(src.title)}</a>` : ""))
+            .join("")}
         </div>
-        <div class="gs-readable-copy mb-3" style="white-space: pre-line;">${escapeHtml(ragAnswer.answer)}</div>
-        ${
-          Array.isArray(ragAnswer.sources) && ragAnswer.sources.length > 0
-            ? `
-          <div class="gs-eyebrow mb-2">Retrieved Sources</div>
-          <div class="d-grid gap-2">
-            ${ragAnswer.sources
-              .map(
-                (src) => `
-              <div class="gs-rag-source-card d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div>
-                  <div class="fw-semibold small">${escapeHtml(src.title)}</div>
-                  <div class="small text-muted">${escapeHtml(src.sourceType.replace(/_/g, " "))}${src.location ? ` &middot; ${escapeHtml(src.location)}` : ""} &middot; Relevance ${Math.round((src.score || 0) * 100)}%</div>
-                </div>
-                ${src.url ? `<a href="${escapeHtml(src.url)}" class="gs-btn gs-btn-outline gs-btn-sm">Open</a>` : ""}
-              </div>
-            `
-              )
-              .join("")}
-          </div>
-        `
-            : ""
-        }
-      </section>
+      `
+          : ""
+      }
     `;
   }
 
+  // =========================================================================
+  // Clean Conversational Renderer (Zero Technical Debugging Clutter)
+  // =========================================================================
   function renderAdaptiveOutput(exec) {
     const er = exec.executionResult || {};
-    const ver = exec.verification || { checks: [] };
-    const errs = exec.errors || [];
     const searchFeedback = er.searchFeedback || null;
-    const statusMeta = getFriendlyStatusMeta(exec.status, searchFeedback);
 
     if (er.listingDraft) {
       try {
@@ -777,31 +784,12 @@
 
     const panels = [];
 
-    if (er.redirectTo) {
-      panels.push(`
-        <section class="gs-detail-panel border-success-subtle">
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div>
-              <div class="gs-eyebrow mb-1">Natural-Language Navigation</div>
-              <h2 class="gs-detail-heading mb-1">Opening ${escapeHtml(er.actionLink?.label || er.redirectTo)}</h2>
-              <p class="small text-muted mb-0">Navigating automatically to <code>${escapeHtml(er.redirectTo)}</code>...</p>
-            </div>
-            <a href="${escapeHtml(er.redirectTo)}" class="gs-btn gs-btn-primary gs-btn-sm">
-              Continue Now
-            </a>
-          </div>
-        </section>
-      `);
-    }
-
     if (er.ragAnswer) {
       panels.push(renderRagAnswerPanel(er.ragAnswer));
     }
-
     if (er.listingDraft) {
       panels.push(renderListingDraftCard(er.listingDraft, er.actionLink));
     }
-
     if (er.bookingRecord || er.bookingSummary || er.bookingConfirmationPayload) {
       panels.push(
         renderBookingPanel(
@@ -811,24 +799,35 @@
         )
       );
     }
-
     if (er.selectionPrompt) {
       panels.push(renderSelectionPromptPanel(er.selectionPrompt, exec.rawPrompt));
     }
+    if (er.savedListing && window.GRAMASTAY_USER) {
+      const set = new Set(window.GRAMASTAY_USER.savedIds || []);
+      set.add(String(er.savedListing._id));
+      window.GRAMASTAY_USER.savedIds = [...set];
+    }
+    if (er.unsavedListing && window.GRAMASTAY_USER && Array.isArray(window.GRAMASTAY_USER.savedIds)) {
+      window.GRAMASTAY_USER.savedIds = window.GRAMASTAY_USER.savedIds.filter(
+        (id) => id !== String(er.unsavedListing._id)
+      );
+    }
 
-    if (er.savedListing && !er.focusedListing) {
+    if (er.savedListing && !er.focusedListing && !er.redirectTo) {
       panels.push(`
-        <div class="alert alert-success d-flex justify-content-between align-items-center" role="alert">
-          <div><strong>Saved to Shortlist:</strong> ${escapeHtml(er.savedListing.title)}</div>
-          <a href="/saved" class="gs-btn gs-btn-outline gs-btn-sm">View Saved Stays</a>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 rounded border bg-white mb-2">
+          <span class="small fw-semibold">${escapeHtml(er.savedListing.title)} is in your saved stays.</span>
+          <div class="d-flex flex-wrap gap-2">
+            <a href="/listings/${escapeHtml(er.savedListing._id)}" class="gs-btn gs-btn-primary gs-btn-sm">View Details</a>
+            <a href="/saved" class="gs-btn gs-btn-outline gs-btn-sm">Open Saved Stays</a>
+            ${renderBookNowButton(er.savedListing)}
+          </div>
         </div>
       `);
     }
-
     if (er.focusedListing && er.layoutMode !== "confirmation_required" && !er.bookingRecord) {
       panels.push(renderSpotlightCard(er.focusedListing, er.savedListing));
     }
-
     if (er.comparison) {
       panels.push(renderComparisonPanel(er.comparison));
     } else if (
@@ -837,245 +836,103 @@
       er.layoutMode !== "confirmation_required" &&
       er.layoutMode !== "diagnostic" &&
       !er.selectionPrompt &&
-      !(er.focusedListing && er.listings.length === 1)
+      !(er.focusedListing && er.listings.length === 1) &&
+      !er.bookingRecord
     ) {
       panels.push(renderListingCards(er.listings));
     }
 
-    if (er.layoutMode === "diagnostic" && Array.isArray(er.diagnostics)) {
+    if (er.layoutMode === "confirmation_required" && er.confirmationPayload) {
       panels.push(`
         <section class="gs-detail-panel">
-          <h2 class="gs-detail-heading">Listing Visibility Audit</h2>
-          <div class="table-responsive">
-            <table class="table table-sm align-middle small mb-0">
-              <thead><tr><th>Property</th><th>Location</th><th>Diagnostic Finding</th><th>Action</th></tr></thead>
-              <tbody>
-                ${er.diagnostics
-                  .map(
-                    (d) => `
-                  <tr>
-                    <td class="fw-semibold">${escapeHtml(d.title)}</td>
-                    <td>${escapeHtml(d.location || "—")}</td>
-                    <td>${escapeHtml(d.issue)}</td>
-                    <td>${d.fix ? `<a href="${escapeHtml(d.fix)}" class="gs-btn gs-btn-outline gs-btn-sm">Inspect</a>` : "—"}</td>
-                  </tr>
-                `
-                  )
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      `);
-    } else if (er.layoutMode === "history" && Array.isArray(er.historyItems)) {
-      panels.push(`
-        <section class="gs-detail-panel">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <h2 class="gs-detail-heading mb-0">Recent Execution History</h2>
-            <a href="/history" class="gs-btn gs-btn-outline gs-btn-sm">Open Full Audit Log</a>
-          </div>
-          <div class="table-responsive">
-            <table class="table table-sm align-middle small mb-0">
-              <thead><tr><th>Request</th><th>Objective</th><th>Status</th><th>Results</th></tr></thead>
-              <tbody>
-                ${er.historyItems
-                  .map(
-                    (h) => `
-                  <tr>
-                    <td>${escapeHtml(h.rawPrompt)}</td>
-                    <td><span class="gs-tag">${escapeHtml(h.objective || h.intentType)}</span></td>
-                    <td><span class="gs-status-badge gs-status-${escapeHtml(h.status)}">${escapeHtml(h.status)}</span></td>
-                    <td>${escapeHtml(h.executionResult?.matchedCount ?? 0)}</td>
-                  </tr>
-                `
-                  )
-                  .join("")}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      `);
-    } else if (er.layoutMode === "confirmation_required" && er.confirmationPayload) {
-      panels.push(`
-        <section class="gs-detail-panel border-danger-subtle">
-          <h2 class="gs-detail-heading">Confirm Destructive Action</h2>
           <p class="small text-muted mb-3">
-            Deleting <strong>${escapeHtml(er.confirmationPayload.listingTitle)}</strong> cannot be undone. Confirm below to execute the deletion workflow.
+            Are you sure you want to delete <strong>${escapeHtml(er.confirmationPayload.listingTitle)}</strong>? This cannot be undone.
           </p>
           <button
             type="button"
-            class="gs-btn gs-btn-danger-outline gs-btn-sm"
-            id="confirmDestructiveBtn"
+            class="gs-btn gs-btn-danger-outline gs-btn-sm js-confirm-destructive-btn"
             data-prompt="${escapeHtml(er.confirmationPayload.rawPrompt)}"
             data-listing-id="${escapeHtml(er.confirmationPayload.listingId)}"
           >
-            Confirm Permanent Deletion
+            Confirm Deletion
           </button>
         </section>
       `);
     }
 
-    const recoveryHtml =
-      (er.recoveryActions && er.recoveryActions.length) || er.actionLink
-        ? `
-      <div class="d-flex flex-wrap gap-2 mt-3">
-        ${
-          er.actionLink
-            ? er.actionLink.href.startsWith("/login")
-              ? `<button type="button" class="gs-btn gs-btn-primary gs-btn-sm js-ws-auth-resume" data-prompt="${escapeHtml(exec.rawPrompt)}">${escapeHtml(er.actionLink.label)}</button>`
-              : `<a href="${escapeHtml(er.actionLink.href)}" class="gs-btn gs-btn-primary gs-btn-sm">${escapeHtml(er.actionLink.label)}</a>`
-            : ""
-        }
-        ${(er.recoveryActions || [])
-          .map(
-            (act) => `
-          <button type="button" class="gs-btn gs-btn-outline gs-btn-sm js-recovery-run" data-prompt="${escapeHtml(act.prompt)}">
-            ${escapeHtml(act.label)}
-          </button>
-        `
-          )
-          .join("")}
-      </div>
-    `
-        : "";
-
-    const pipelineSectionHtml = `
-      <section class="${searchFeedback ? "" : "gs-detail-panel"}">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 pb-3 mb-3 border-bottom">
-          <div>
-            <div class="gs-eyebrow mb-1">Parsed Objective &amp; Action Pipeline</div>
-            <div class="fw-semibold mb-1">${escapeHtml(exec.objective || exec.rawPrompt)}</div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-              ${formatParserBadge(exec.parserSource, exec.llmInfo)}
-              <span class="gs-tag">${escapeHtml((exec.actions || []).length || (exec.workflowSteps || []).length)} actions</span>
-              <span class="small text-muted">Confidence: ${Math.round((exec.confidence || 0) * 100)}%</span>
-            </div>
-          </div>
-          <span class="gs-status-badge ${escapeHtml(statusMeta.badgeClass)}">
-            ${escapeHtml(statusMeta.label)}
-          </span>
-        </div>
-
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          ${renderConstraintTags(exec.extractedParams)}
-        </div>
-
-        <div class="gs-eyebrow mb-2">Dependency-Ordered Execution Trace</div>
-        ${renderWorkflowSteps(exec.workflowSteps)}
-      </section>
-    `;
-
-    const nonSearchErrorHtml =
-      !searchFeedback && errs.length
-        ? `
-      <div class="gs-empty-suggestions mt-2 mb-3">
-        ${errs
-          .map(
-            (e) =>
-              `<div class="small mb-1"><strong>${escapeHtml(e.message)}</strong>${
-                e.recoveryHint ? ` <span class="text-muted">${escapeHtml(e.recoveryHint)}</span>` : ""
-              }</div>`
-          )
-          .join("")}
-      </div>
-    `
-        : "";
-
-    const verificationSectionHtml = `
-      <section class="${searchFeedback ? "mt-4 pt-3 border-top" : "gs-detail-panel"}">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-          <h2 class="gs-detail-heading mb-0">Verification &amp; Outcome</h2>
-          <span class="gs-status-badge ${escapeHtml(statusMeta.badgeClass)}">
-            ${escapeHtml(statusMeta.label)}
-          </span>
-        </div>
-        <p class="mb-2 gs-readable-copy">${escapeHtml(er.summary || "")}</p>
-
-        ${nonSearchErrorHtml}
-
-        ${
-          ver.checks && ver.checks.length
-            ? `
-          <ul class="list-unstyled small mb-0">
-            ${ver.checks
-              .map(
-                (c) => `
-              <li class="py-1">
-                <i class="fa-solid ${c.passed ? "fa-check text-success" : "fa-circle-info text-muted"} me-2"></i>
-                <strong>${escapeHtml(c.name)}:</strong>
-                <span class="text-muted">${escapeHtml(c.detail)}</span>
-              </li>
-            `
-              )
-              .join("")}
-          </ul>
-        `
-            : ""
-        }
-
-        ${!searchFeedback ? recoveryHtml : ""}
-      </section>
-    `;
-
-    if (searchFeedback) {
-      outputRoot.innerHTML = `
-        ${renderSearchFeedbackCard(searchFeedback)}
-        ${panels.join("")}
-        <details class="gs-tech-details">
-          <summary class="gs-tech-summary">
-            <span>View workflow &amp; technical details</span>
-            <span class="small fw-normal">Execution log &amp; parameters</span>
-          </summary>
-          ${pipelineSectionHtml}
-          ${verificationSectionHtml}
-        </details>
-      `;
-    } else {
-      outputRoot.innerHTML = `
-        ${pipelineSectionHtml}
-        ${verificationSectionHtml}
+    const friendlyMsg = buildFriendlyAssistantMessage(exec);
+    const bodyHtml = searchFeedback
+      ? `${renderSearchFeedbackCard(searchFeedback)}${panels.join("")}`
+      : `
+        ${friendlyMsg ? `<p class="gs-claude-summary-lead">${escapeHtml(friendlyMsg)}</p>` : ""}
         ${panels.join("")}
       `;
-    }
 
+    renderToActiveTurn(bodyHtml, exec.rawPrompt);
     wireDynamicActions();
 
     if (er.savedListing || er.unsavedListing) {
       refreshNavSavedCount();
     }
-    if (er.listings && er.listings.length > 0 && contextIndicator && clearContextBtn) {
-      contextIndicator.classList.remove("d-none");
-      clearContextBtn.classList.remove("d-none");
-    }
   }
 
-  function renderPlanPreview(parseResponse) {
-    const { parsed, workflowPlan, objective, parserSource, llmInfo } = parseResponse;
-    const runningPreview = (workflowPlan || []).map((s, idx) => ({
-      ...s,
-      status: idx === 0 ? "running" : "pending",
-      detail: idx === 0 ? "Executing dependency graph..." : "",
-    }));
+  let activeAssistantSlot = null;
 
-    outputRoot.innerHTML = `
-      <section class="gs-detail-panel">
-        <div class="d-flex justify-content-between align-items-start gap-2 pb-3 mb-3 border-bottom">
-          <div>
-            <div class="gs-eyebrow mb-1">Planned Action Graph Preview</div>
-            <div class="fw-semibold mb-1">${escapeHtml(objective || parsed.objective)}</div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-              ${formatParserBadge(parserSource, llmInfo)}
-              <span class="gs-tag">${escapeHtml((parsed.actions || []).length)} actions</span>
-            </div>
-          </div>
-          <span class="gs-status-badge gs-status-pending">Pending Execution</span>
-        </div>
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          ${renderConstraintTags(parsed.params)}
-        </div>
-        ${renderWorkflowSteps(runningPreview)}
-      </section>
+  function renderAvatarBadge() {
+    return `
+      <div class="gs-claude-avatar gs-claude-avatar-md" aria-hidden="true">
+        <img src="/images/gramastay-icon.png" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';">
+        <i class="fa-solid fa-compass" style="display:none;"></i>
+      </div>
     `;
+  }
+
+  function startConversationTurn(userPromptText) {
+    setConversationMode(true);
+    if (recentDrawer && !recentDrawer.classList.contains("d-none")) {
+      recentDrawer.classList.add("d-none");
+      recentDrawerBtn?.setAttribute("aria-expanded", "false");
+    }
+
+    const userRow = document.createElement("div");
+    userRow.className = "gs-claude-user-turn";
+    userRow.innerHTML = `<div class="gs-claude-user-bubble">${escapeHtml(userPromptText)}</div>`;
+    outputRoot.appendChild(userRow);
+
+    const assistantRow = document.createElement("article");
+    assistantRow.className = "gs-claude-assistant-turn";
+    assistantRow.innerHTML = `
+      ${renderAvatarBadge()}
+      <div class="gs-claude-assistant-body">
+        <div class="gs-claude-assistant-head">
+          <span class="gs-claude-assistant-name">GramaStay</span>
+        </div>
+        <div class="js-turn-content">
+          <div class="d-flex align-items-center text-muted small py-1">
+            <span class="gs-claude-typing-dots"><span></span><span></span><span></span></span>
+            <span class="js-live-progress-text">Understanding your request...</span>
+          </div>
+        </div>
+      </div>
+    `;
+    outputRoot.appendChild(assistantRow);
+    activeAssistantSlot = assistantRow;
+    assistantRow.scrollIntoView({ behavior: "smooth", block: "end" });
+  }
+
+  function updateLiveProgress(label) {
+    if (!activeAssistantSlot) return;
+    const progressEl = activeAssistantSlot.querySelector(".js-live-progress-text");
+    if (progressEl) progressEl.textContent = label;
+  }
+
+  function renderToActiveTurn(innerHtml, fallbackPrompt = "") {
+    if (!activeAssistantSlot || !outputRoot.contains(activeAssistantSlot)) {
+      startConversationTurn(fallbackPrompt || "Request");
+    }
+    const contentEl = activeAssistantSlot.querySelector(".js-turn-content");
+    if (contentEl) contentEl.innerHTML = innerHtml;
+    activeAssistantSlot.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   async function refreshNavSavedCount() {
@@ -1104,11 +961,7 @@
             .map(
               (log) => `
             <li class="py-2 border-bottom small">
-              <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-                <span class="gs-tag">${escapeHtml(log.intentType)}</span>
-                <span class="gs-status-badge gs-status-${escapeHtml(log.status)}">${escapeHtml(log.status)}</span>
-              </div>
-              <button type="button" class="gs-prompt-link-btn js-ws-prompt" data-prompt="${escapeHtml(log.rawPrompt)}">
+              <button type="button" class="gs-prompt-link-btn js-ws-prompt text-start" data-prompt="${escapeHtml(log.rawPrompt)}">
                 &ldquo;${escapeHtml(log.rawPrompt)}&rdquo;
               </button>
             </li>
@@ -1127,8 +980,10 @@
     lastExecuteCall = { prompt: clean, extra };
 
     executeBtn.disabled = true;
-    previewBtn.disabled = true;
-    statusText.textContent = "Understanding objective with IntentOS...";
+    if (statusText) statusText.textContent = "";
+    startConversationTurn(clean);
+    promptInput.value = "";
+    autoResizeTextarea();
 
     try {
       const parseRes = await fetch("/api/intent/parse", {
@@ -1144,10 +999,8 @@
       }
       const parseData = await parseRes.json();
       if (parseData.ok) {
-        renderPlanPreview(parseData);
+        updateLiveProgress(getFriendlyProgressLabel(parseData.workflowPlan || []));
       }
-
-      statusText.textContent = "Executing action pipeline against MongoDB...";
 
       const execRes = await fetch("/api/intent/execute", {
         method: "POST",
@@ -1163,27 +1016,26 @@
       }
 
       renderAdaptiveOutput(execData);
-      const statusMeta = getFriendlyStatusMeta(
-        execData.status,
-        execData.executionResult?.searchFeedback
-      );
-      statusText.textContent = statusMeta.label;
+      activeAssistantSlot = null;
       await refreshRecentHistory();
+
       if (execData.executionResult?.requiresAuthRedirect && window.GramaStayAuthModal && !window.GRAMASTAY_USER) {
-        const dest = execData.executionResult.intendedDestination || "/";
-        window.GramaStayAuthModal.openLogin({ type: "navigate", href: dest });
+        window.GramaStayAuthModal.openLogin({
+          callback: () => runExecute(clean, extra),
+        });
       } else if (execData.executionResult?.redirectTo) {
-        statusText.textContent = `Opening ${execData.executionResult.redirectTo}...`;
-        window.location.assign(execData.executionResult.redirectTo);
+        const destUrl = execData.executionResult.redirectTo;
+        setTimeout(() => {
+          window.location.assign(destUrl);
+        }, 350);
       }
     } catch (err) {
-      console.error("[IntentOS] Search/execution error:", err);
-      outputRoot.innerHTML = renderServerErrorCard();
+      console.error("[IntentOS] Execution error:", err);
+      renderToActiveTurn(renderServerErrorCard(), clean);
       wireDynamicActions();
-      statusText.textContent = "Connection issue";
+      activeAssistantSlot = null;
     } finally {
       executeBtn.disabled = false;
-      previewBtn.disabled = false;
     }
   }
 
@@ -1191,47 +1043,50 @@
     outputRoot
       .querySelectorAll(".js-recovery-run, .js-dest-suggestion-btn, .js-clear-filters-btn")
       .forEach((btn) => {
+        if (btn.dataset.wired === "1") return;
+        btn.dataset.wired = "1";
         btn.addEventListener("click", () => {
           const nextPrompt = btn.getAttribute("data-prompt");
           if (!nextPrompt) return;
-          promptInput.value = nextPrompt;
           runExecute(nextPrompt);
         });
       });
 
     outputRoot.querySelectorAll(".js-toggle-all-dests").forEach((btn) => {
+      if (btn.dataset.wired === "1") return;
+      btn.dataset.wired = "1";
       btn.addEventListener("click", () => {
-        const extras = outputRoot.querySelectorAll(".js-extra-dest-chip");
-        const showingAll =
-          extras.length > 0 && !extras[0].classList.contains("d-none");
+        const scope = btn.closest(".gs-empty-feedback") || outputRoot;
+        const extras = scope.querySelectorAll(".js-extra-dest-chip");
+        const showingAll = extras.length > 0 && !extras[0].classList.contains("d-none");
         extras.forEach((el) => el.classList.toggle("d-none", showingAll));
         const total = btn.getAttribute("data-total") || "";
-        btn.textContent = showingAll
-          ? `View all destinations (${total})`
-          : "Show fewer destinations";
+        btn.textContent = showingAll ? `View all destinations (${total})` : "Show fewer destinations";
       });
     });
 
     outputRoot.querySelectorAll(".js-edit-search-btn").forEach((btn) => {
+      if (btn.dataset.wired === "1") return;
+      btn.dataset.wired = "1";
       btn.addEventListener("click", () => {
         promptInput.focus();
         promptInput.select?.();
-        promptInput.scrollIntoView({ behavior: "smooth", block: "center" });
       });
     });
 
-    const retryBtn = document.getElementById("retryIntentBtn");
-    if (retryBtn) {
+    outputRoot.querySelectorAll("#retryIntentBtn").forEach((retryBtn) => {
+      if (retryBtn.dataset.wired === "1") return;
+      retryBtn.dataset.wired = "1";
       retryBtn.addEventListener("click", () => {
         if (lastExecuteCall) {
           runExecute(lastExecuteCall.prompt, lastExecuteCall.extra);
-        } else {
-          runExecute(promptInput.value);
         }
       });
-    }
+    });
 
     outputRoot.querySelectorAll(".js-select-stay-btn").forEach((btn) => {
+      if (btn.dataset.wired === "1") return;
+      btn.dataset.wired = "1";
       btn.addEventListener("click", () => {
         const listingId = btn.getAttribute("data-listing-id");
         const p = btn.getAttribute("data-prompt");
@@ -1240,21 +1095,9 @@
       });
     });
 
-    outputRoot.querySelectorAll(".js-ws-auth-resume").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const p = btn.getAttribute("data-prompt");
-        if (window.GramaStayAuthModal && !window.GRAMASTAY_USER) {
-          window.GramaStayAuthModal.openLogin({
-            callback: () => p && runExecute(p),
-          });
-        } else if (p) {
-          runExecute(p);
-        }
-      });
-    });
-
-    const confirmBookingBtn = document.getElementById("confirmBookingBtn");
-    if (confirmBookingBtn) {
+    outputRoot.querySelectorAll(".js-confirm-booking-btn").forEach((confirmBookingBtn) => {
+      if (confirmBookingBtn.dataset.wired === "1") return;
+      confirmBookingBtn.dataset.wired = "1";
       confirmBookingBtn.addEventListener("click", () => {
         const p = confirmBookingBtn.getAttribute("data-prompt");
         const listingId = confirmBookingBtn.getAttribute("data-listing-id");
@@ -1266,24 +1109,44 @@
         }
         runExecute(p, { confirmed: true, selectedListingId: listingId });
       });
-    }
+    });
 
-    const confirmBtn = document.getElementById("confirmDestructiveBtn");
-    if (confirmBtn) {
+    outputRoot.querySelectorAll(".js-book-stay-btn").forEach((bookBtn) => {
+      if (bookBtn.dataset.wired === "1") return;
+      bookBtn.dataset.wired = "1";
+      bookBtn.addEventListener("click", () => {
+        const listingId = bookBtn.getAttribute("data-listing-id");
+        const title = bookBtn.getAttribute("data-title") || "this stay";
+        if (!listingId) return;
+        const promptText = `Book ${title}`;
+        if (!window.GRAMASTAY_USER && window.GramaStayAuthModal) {
+          window.GramaStayAuthModal.openLogin({
+            callback: () => runExecute(promptText, { selectedListingId: listingId }),
+          });
+          return;
+        }
+        runExecute(promptText, { selectedListingId: listingId });
+      });
+    });
+
+    outputRoot.querySelectorAll(".js-confirm-destructive-btn").forEach((confirmBtn) => {
+      if (confirmBtn.dataset.wired === "1") return;
+      confirmBtn.dataset.wired = "1";
       confirmBtn.addEventListener("click", () => {
         const p = confirmBtn.getAttribute("data-prompt");
         const listingId = confirmBtn.getAttribute("data-listing-id");
         runExecute(p, { confirmed: true, listingId });
       });
-    }
+    });
   }
 
   function wirePromptChips(root = document) {
     root.querySelectorAll(".js-ws-prompt").forEach((btn) => {
+      if (btn.dataset.wired === "1") return;
+      btn.dataset.wired = "1";
       btn.addEventListener("click", () => {
         const prompt = btn.getAttribute("data-prompt");
         if (!prompt) return;
-        promptInput.value = prompt;
         runExecute(prompt);
       });
     });
@@ -1294,58 +1157,41 @@
     runExecute(promptInput.value);
   });
 
-  if (previewBtn) {
-    previewBtn.addEventListener("click", async () => {
-      const clean = promptInput.value.trim();
-      if (!clean) return;
-      statusText.textContent = "Parsing objective...";
-      try {
-        const res = await fetch("/api/intent/parse", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: clean }),
-        });
-        const data = await res.json();
-        if (data.ok) {
-          renderPlanPreview(data);
-          statusText.textContent = `Plan ready (${data.parserSource})`;
-        }
-      } catch (err) {
-        console.error("[IntentOS] Plan preview error:", err);
-        outputRoot.innerHTML = renderServerErrorCard();
-        wireDynamicActions();
-        statusText.textContent = "Connection issue";
-      }
-    });
-  }
-
   if (clearContextBtn) {
     clearContextBtn.addEventListener("click", async () => {
       await fetch("/api/intent/context/clear", { method: "POST" });
-      if (contextIndicator) contextIndicator.classList.add("d-none");
-      clearContextBtn.classList.add("d-none");
-      statusText.textContent = "Session context cleared";
+      outputRoot.innerHTML = "";
+      activeAssistantSlot = null;
+      promptInput.value = "";
+      autoResizeTextarea();
+      setConversationMode(false);
     });
   }
 
   wirePromptChips(document);
 
   const initialEl = document.getElementById("initialExecutionData");
+  let bootedWithExecution = false;
   if (initialEl) {
     try {
       const initialExec = JSON.parse(initialEl.textContent || "null");
       if (initialExec) {
+        bootedWithExecution = true;
+        setConversationMode(true);
         lastExecuteCall = { prompt: initialExec.rawPrompt || promptInput.value, extra: {} };
         renderAdaptiveOutput(initialExec);
-        const statusMeta = getFriendlyStatusMeta(
-          initialExec.status,
-          initialExec.executionResult?.searchFeedback
-        );
-        statusText.textContent = statusMeta.label;
+        activeAssistantSlot = null;
         if (initialExec.executionResult?.redirectTo) {
-          window.location.assign(initialExec.executionResult.redirectTo);
+          const destUrl = initialExec.executionResult.redirectTo;
+          setTimeout(() => {
+            window.location.assign(destUrl);
+          }, 350);
         }
       }
     } catch (_) {}
+  }
+
+  if (!bootedWithExecution) {
+    setConversationMode(false);
   }
 })();

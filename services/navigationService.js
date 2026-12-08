@@ -149,6 +149,28 @@ function resolveNavigationIntent(rawPrompt) {
   const text = String(rawPrompt || "").trim();
   const lower = text.toLowerCase();
 
+  // Compound workflow requests (search + filter + rank + compare + save + book + payment + saved,
+  // ordinal follow-ups, cancel pending booking) MUST execute in workflow planner, NOT single-step navigation redirect.
+  const isCompoundWorkflow =
+    (/\b(book|reserve)\b/i.test(lower) &&
+      /\b(pay|payment|checkout|saved|favourites|favorites|compare|find|search|under|below|wifi|wi-?fi|parking|homestay|stay|cottage|villa|check[-\s]?in|selected|cheapest|lowest)\b/i.test(
+        lower
+      )) ||
+    (/\b(save|bookmark|shortlist|compare|rank|lowest|cheapest)\b/i.test(lower) &&
+      /\b(find|search|filter|saved|payment|checkout|book|reserve|cheapest|lowest)\b/i.test(lower) &&
+      !/^\s*(?:open|show|go\s+to|view)\s+(?:my\s+)?saved\b/i.test(lower)) ||
+    (/\b(find|search|filter)\b/i.test(lower) &&
+      /\b(homestays?|stays?|cottages?|villas?|treehouses?|cabins?|under|below|₹|\d{3,}|wifi|wi-?fi|parking|breakfast|pool|guests?|people|in\s+[a-z]+|cheapest|lowest)\b/i.test(
+        lower
+      )) ||
+    (/\b(second|third|2nd|3rd|next)\s+(?:cheapest|lowest|best|most|property|homestay|stay)\b/i.test(lower)) ||
+    (/\b(remaining\s+(?:properties|stays|homestays|options))\b/i.test(lower)) ||
+    (/\bcancel\b.*\b(pending|booking|reservation)\b/i.test(lower));
+
+  if (isCompoundWorkflow) {
+    return { matched: false };
+  }
+
   // Distinguish explicit stay search ("find homestays in Coorg") from pure navigation
   const hasExplicitSearchCriteria =
     /\b(?:under|below|less\s+than|above|over|₹|\d{3,}|wifi|wi-?fi|parking|breakfast|pool|guests?|people|check[-\s]?in)\b/i.test(

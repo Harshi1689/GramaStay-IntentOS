@@ -151,6 +151,22 @@ exports.renderCheckoutPage = async (req, res) => {
       .lean();
   }
 
+  const rawNext = req.query.next ? String(req.query.next).trim() : "";
+  const nextUrl = /^\/[a-z0-9\-_/?=&%]*$/i.test(rawNext) ? rawNext : "";
+
+  let paymentUiState = "pending";
+  if (booking) {
+    if (booking.status === "confirmed" && booking.paymentStatus === "paid") {
+      paymentUiState = "successful";
+    } else if (booking.paymentStatus === "failed" || booking.status === "payment_failed") {
+      paymentUiState = "failed";
+    } else if (booking.paymentStatus === "cancelled" || booking.status === "cancelled") {
+      paymentUiState = "cancelled";
+    } else {
+      paymentUiState = "pending";
+    }
+  }
+
   res.render("payments/checkout.ejs", {
     booking,
     listing,
@@ -158,12 +174,15 @@ exports.renderCheckoutPage = async (req, res) => {
     transactions,
     selectionRequired,
     checkoutError,
+    nextUrl,
+    paymentUiState,
     razorpayPublicConfig: {
       provider: rzpCfg.provider,
       mode: rzpCfg.mode,
       hasMerchantKeys: rzpCfg.hasMerchantKeys,
       keyId: rzpCfg.keyId,
       currency: rzpCfg.currency,
+      nextUrl,
     },
   });
 };

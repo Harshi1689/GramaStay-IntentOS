@@ -96,6 +96,8 @@ function formatActionStepTitle(act) {
       return p.checkIn && p.checkOut
         ? `Book stay (${p.checkIn} to ${p.checkOut})`
         : "Book selected stay";
+    case "CANCEL_BOOKING":
+      return "Cancel pending booking";
     case "VIEW_BOOKINGS":
       return "Open your bookings page";
     case "NAVIGATE_PAGE":

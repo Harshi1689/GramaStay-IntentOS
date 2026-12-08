@@ -308,14 +308,32 @@ function enrichAndValidatePlan(plan, rawPrompt, dateResolution, options = {}, co
       conversationContext?.lastSelectedId
   );
 
+  // Detect payment intent on booking workflows (Part 4 & Part 11 automatic Payment navigation)
+  const wantsPaymentFlow =
+    /\b(proceed\s+to\s+payment|go\s+to\s+payment|open\s+payment(?:\s+page)?|pay\s+for\s+(?:this|the|my)?\s*(?:booking|stay|homestay|property)|continue\s+to\s+checkout|proceed\s+to\s+checkout|(?:book|reserve)\s+(?:it|this(?:\s+\w+)?)\s+and\s+pay|\band\s+pay\b|do\s+payment|make\s+payment)\b/i.test(
+      lower
+    );
+
+  // If user wants to book without specifying explicit dates (no date expression at all), resolve default Asia/Kolkata today->tomorrow
+  let effectiveCheckIn = resolvedCheckIn;
+  let effectiveCheckOut = resolvedCheckOut;
+  const wantsBook = /\b(book|reserve|booking)\b/i.test(lower) || actions.some((a) => a.action === "BOOK_STAY");
+  if ((!effectiveCheckIn || !effectiveCheckOut) && wantsBook && !dateResolution?.hasDateExpression) {
+    const defaultDates = resolveNaturalDates("check in today check out tomorrow", options.referenceDate || new Date());
+    if (defaultDates.valid) {
+      effectiveCheckIn = defaultDates.checkIn;
+      effectiveCheckOut = defaultDates.checkOut;
+    }
+  }
+
   // Extract core search constraints defensively
   const topSearch = actions.find((a) =>
     ["SEARCH_LISTINGS", "FILTER_LISTINGS"].includes(a.action)
   );
   const sharedContextParams = {
     ...(topSearch?.parameters || {}),
-    ...(resolvedCheckIn ? { checkIn: resolvedCheckIn } : {}),
-    ...(resolvedCheckOut ? { checkOut: resolvedCheckOut } : {}),
+    ...(effectiveCheckIn ? { checkIn: effectiveCheckIn } : {}),
+    ...(effectiveCheckOut ? { checkOut: effectiveCheckOut } : {}),
   };
   if (selectedListingId) sharedContextParams.listingId = selectedListingId;
 
@@ -324,11 +342,10 @@ function enrichAndValidatePlan(plan, rawPrompt, dateResolution, options = {}, co
   const hasBookingOrSummary = actions.some((a) =>
     ["BOOK_STAY", "SHOW_BOOKING_SUMMARY"].includes(a.action)
   );
-  const wantsBook = /\b(book|reserve|booking)\b/i.test(lower) || actions.some((a) => a.action === "BOOK_STAY");
 
-  if ((resolvedCheckIn && resolvedCheckOut && (topSearch || hasBookingOrSummary)) && !hasAvailability) {
+  if ((effectiveCheckIn && effectiveCheckOut && (topSearch || hasBookingOrSummary)) && !hasAvailability) {
     const searchIdx = actions.findIndex((a) =>
-      ["SEARCH_LISTINGS", "FILTER_LISTINGS", "RANK_LISTINGS"].includes(a.action)
+      ["SEARCH_LISTINGS", "FILTER_LISTINGS"].includes(a.action)
     );
     const insertIdx = searchIdx >= 0 ? searchIdx + 1 : 0;
     const availId = "step_check_availability";
@@ -339,17 +356,17 @@ function enrichAndValidatePlan(plan, rawPrompt, dateResolution, options = {}, co
       parameters: {
         ...(sharedContextParams.location ? { location: sharedContextParams.location } : {}),
         ...(sharedContextParams.guests ? { guests: sharedContextParams.guests } : {}),
-        checkIn: resolvedCheckIn,
-        checkOut: resolvedCheckOut,
+        checkIn: effectiveCheckIn,
+        checkOut: effectiveCheckOut,
         ...(selectedListingId ? { listingId: selectedListingId } : {}),
       },
       dependsOn: depId ? [depId] : [],
     });
 
-    // Wire subsequent compare/save/summary/book steps to depend on availability if they depended on search
+    // Wire subsequent rank/compare/save/summary/book steps to depend on availability if they depended on search
     for (let i = insertIdx + 1; i < actions.length; i++) {
       if (
-        ["COMPARE_PROPERTIES", "SAVE_PROPERTY", "SHOW_BOOKING_SUMMARY", "BOOK_STAY"].includes(
+        ["RANK_LISTINGS", "COMPARE_PROPERTIES", "SAVE_PROPERTY", "SHOW_BOOKING_SUMMARY", "BOOK_STAY"].includes(
           actions[i].action
         ) &&
         (!actions[i].dependsOn?.length || (depId && actions[i].dependsOn.includes(depId)))
@@ -384,8 +401,8 @@ function enrichAndValidatePlan(plan, rawPrompt, dateResolution, options = {}, co
       action: "SHOW_BOOKING_SUMMARY",
       parameters: {
         ...(sharedContextParams.guests ? { guests: sharedContextParams.guests } : {}),
-        ...(resolvedCheckIn ? { checkIn: resolvedCheckIn } : {}),
-        ...(resolvedCheckOut ? { checkOut: resolvedCheckOut } : {}),
+        ...(effectiveCheckIn ? { checkIn: effectiveCheckIn } : {}),
+        ...(effectiveCheckOut ? { checkOut: effectiveCheckOut } : {}),
         ...(selectedListingId ? { listingId: selectedListingId } : {}),
         ...(quotedTitle ? { listingTitle: quotedTitle } : {}),
         ...(explicitSelection ? { selection: explicitSelection } : {}),
@@ -398,6 +415,17 @@ function enrichAndValidatePlan(plan, rawPrompt, dateResolution, options = {}, co
     }
   }
 
+  // Singular match ("Find a homestay ... book it and pay") can auto-pick single matched listing unless user explicitly asked to compare multiple or refer to "the selected ..."
+  const explicitlySaysSelected = /\bselected\s+(?:homestay|stay|property|listing|one)\b/i.test(lower);
+  const hasMultipleComparison =
+    (topSearch?.parameters?.limit && topSearch.parameters.limit > 1) ||
+    actions.some((a) => ["COMPARE_PROPERTIES", "RANK_LISTINGS"].includes(a.action));
+  const isSingularDirectSearch =
+    Boolean(topSearch) &&
+    topSearch.parameters?.limit === 1 &&
+    !explicitlySaysSelected &&
+    !hasMultipleComparison;
+
   // Ensure relevant parameters flow into every action
   for (const act of actions) {
     if (
@@ -408,10 +436,11 @@ function enrichAndValidatePlan(plan, rawPrompt, dateResolution, options = {}, co
         "COMPARE_PROPERTIES",
         "SHOW_BOOKING_SUMMARY",
         "BOOK_STAY",
+        "INITIATE_PAYMENT",
       ].includes(act.action)
     ) {
-      if (resolvedCheckIn && !act.parameters.checkIn) act.parameters.checkIn = resolvedCheckIn;
-      if (resolvedCheckOut && !act.parameters.checkOut) act.parameters.checkOut = resolvedCheckOut;
+      if (effectiveCheckIn && !act.parameters.checkIn) act.parameters.checkIn = effectiveCheckIn;
+      if (effectiveCheckOut && !act.parameters.checkOut) act.parameters.checkOut = effectiveCheckOut;
       if (sharedContextParams.guests && !act.parameters.guests) {
         act.parameters.guests = sharedContextParams.guests;
       }
@@ -434,17 +463,61 @@ function enrichAndValidatePlan(plan, rawPrompt, dateResolution, options = {}, co
       } else if (explicitSelection) {
         act.parameters.selection = explicitSelection;
         act.parameters.requiresExplicitSelection = false;
-      } else if (conversationContext?.lastSelectedId) {
+      } else if (conversationContext?.lastSelectedId && !/\b(?:find|search)\b/i.test(lower)) {
         act.parameters.listingId = conversationContext.lastSelectedId;
         act.parameters.requiresExplicitSelection = false;
+      } else if (isSingularDirectSearch) {
+        act.parameters.selection = "first";
+        act.parameters.requiresExplicitSelection = false;
       } else if (
-        /\bselected\s+(?:homestay|stay|property|listing)\b/i.test(lower) ||
+        explicitlySaysSelected ||
         act.action === "BOOK_STAY" ||
         act.action === "SHOW_BOOKING_SUMMARY"
       ) {
         // User has not yet picked which stay — clear any LLM-guessed default selection
         delete act.parameters.selection;
         act.parameters.requiresExplicitSelection = true;
+      }
+    }
+  }
+
+  // Ensure BOOK_STAY auto-executes when target is unambiguous, and INITIATE_PAYMENT handles payment flows cleanly
+  const wantsNavSaved =
+    /\b(?:open|go\s+to|navigate(?:\s+to)?|show(?:\s+me)?|view|take\s+me\s+to)\s+(?:the\s+|my\s+)?(?:saved(?:\s+(?:page|stays|properties|listings|homestays))?|shortlist|bookmarks?)\b/i.test(
+      lower
+    ) ||
+    /\bthen\s+(?:open|show|view|go\s+to|navigate(?:\s+to)?)\s+(?:my\s+)?saved\b/i.test(lower);
+
+  const finalBookStep = actions.find((a) => a.action === "BOOK_STAY");
+  if (finalBookStep) {
+    if (!finalBookStep.parameters.requiresExplicitSelection && !explicitlySaysSelected && !wantsPaymentFlow) {
+      finalBookStep.parameters.autoConfirm = true;
+    }
+    if (wantsPaymentFlow) {
+      finalBookStep.parameters.createPendingForCheckout = true;
+      const hasPaymentStep = actions.some((a) => a.action === "INITIATE_PAYMENT");
+      if (!hasPaymentStep) {
+        actions.push({
+          id: `step_${actions.length + 1}`,
+          action: "INITIATE_PAYMENT",
+          parameters: {
+            targetUrl: "/payment",
+            routeKey: "PAYMENT",
+            pageTitle: "Payment & Checkout",
+            ...(wantsNavSaved ? { nextAfterPayment: "/saved" } : {}),
+            ...(selectedListingId ? { listingId: selectedListingId } : {}),
+            ...(effectiveCheckIn ? { checkIn: effectiveCheckIn } : {}),
+            ...(effectiveCheckOut ? { checkOut: effectiveCheckOut } : {}),
+            ...(sharedContextParams.guests ? { guests: sharedContextParams.guests } : {}),
+          },
+          dependsOn: [finalBookStep.id],
+        });
+      } else {
+        const payStep = actions.find((a) => a.action === "INITIATE_PAYMENT");
+        if (!payStep.dependsOn.includes(finalBookStep.id)) {
+          payStep.dependsOn = [...payStep.dependsOn, finalBookStep.id];
+        }
+        if (wantsNavSaved) payStep.parameters.nextAfterPayment = "/saved";
       }
     }
   }
@@ -588,6 +661,13 @@ function deterministicParseIntent(
   if (searchLimitMatch) {
     const lim = extractWordOrDigitNumber(searchLimitMatch[1]);
     if (lim && lim >= 1 && lim <= 20) baseParams.limit = lim;
+  } else if (
+    /\b(?:find|search|show|get|fetch|book)\s+a\s+(?:homestay|stay|property|listing|cottage|villa|accommodation)\b/i.test(
+      text
+    ) &&
+    !/\bcompare\b/i.test(text)
+  ) {
+    baseParams.limit = 1;
   }
 
   const rankLimitMatch = text.match(
@@ -596,6 +676,11 @@ function deterministicParseIntent(
   const rankLimit = rankLimitMatch
     ? extractWordOrDigitNumber(rankLimitMatch[1] || rankLimitMatch[2])
     : null;
+
+  const ordinalMatch = lower.match(/\b(second|2nd|third|3rd|fourth|4th|fifth|5th)\b/i);
+  const ordinalMap = { second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, fifth: 5, "5th": 5 };
+  const requestedOrdinal = ordinalMatch ? ordinalMap[ordinalMatch[1].toLowerCase()] : null;
+  const wantsRemainingCompare = /\bremaining\s+(?:properties|stays|homestays|listings|options)\b/i.test(lower);
 
   for (const pt of PROPERTY_TYPES) {
     const rx = new RegExp(`\\b${pt}s?\\b`, "i");
@@ -628,6 +713,7 @@ function deterministicParseIntent(
 
   const wantsRank =
     Boolean(rankLimit) ||
+    Boolean(requestedOrdinal) ||
     /\b(cheapest|lowest\s+price|highest\s+rated|top\s+rated|rank|sort)\b/i.test(lower);
 
   const wantsAvailability =
@@ -636,7 +722,14 @@ function deterministicParseIntent(
   const wantsCompare = /\bcompare\b/i.test(lower);
   const wantsSave =
     /\b(save|bookmark|shortlist)\b/i.test(lower) &&
-    !/\b(my\s+saved|saved\s+(?:properties|stays|listings))\b/i.test(lower);
+    !/\b(my\s+shortlist|open\s+shortlist|saved\s+stays\s+and\s+compare)\b/i.test(lower);
+  const wantsNavigateSaved =
+    /\b(?:open|go\s+to|navigate(?:\s+to)?|show(?:\s+me)?|view|take\s+me\s+to)\s+(?:the\s+|my\s+)?(?:saved(?:\s+(?:page|stays|properties|listings|homestays))?|shortlist|bookmarks?)\b/i.test(
+      lower
+    ) ||
+    /\bthen\s+(?:open|show|view|go\s+to|navigate(?:\s+to)?)\s+(?:my\s+)?saved\b/i.test(
+      lower
+    );
   const wantsUnsave = /\b(unsave|remove\s+from\s+saved|remove\s+saved)\b/i.test(lower);
   const wantsBookingSummary = /\b(booking\s+summary|price\s+breakdown|total\s+cost)\b/i.test(lower);
   const isUnsupportedExternalRequest =
@@ -644,10 +737,27 @@ function deterministicParseIntent(
       lower
     ) && !/\b(homestay|stay|cottage|villa|listing|property|room|accommodation)\b/i.test(lower);
   const wantsBook = !isUnsupportedExternalRequest && /\b(book|reserve)\b/i.test(lower);
+  const wantsPayment =
+    !isUnsupportedExternalRequest &&
+    /\b(proceed\s+to\s+payment|go\s+to\s+payment|open\s+payment(?:\s+page)?|pay\s+for\s+(?:this|the|my)?\s*(?:booking|stay|homestay|property)|continue\s+to\s+checkout|proceed\s+to\s+checkout|(?:book|reserve)\s+(?:it|this(?:\s+\w+)?)\s+and\s+pay|\band\s+pay\b|do\s+payment|make\s+payment)\b/i.test(
+      lower
+    );
+  const wantsCancelBooking =
+    /\bcancel\b/i.test(lower) &&
+    /\b(pending|booking|reservation)\b/i.test(lower);
   const wantsViewDetails =
     /\b(show\s+(?:its|the)?\s*details|view\s+(?:its|the)?\s*(?:details|property|stay)|open\s+(?:it|details)|inspect)\b/i.test(
       lower
     );
+
+  // If booking is requested without explicit date expression, default to today -> tomorrow (Asia/Kolkata)
+  if ((!baseParams.checkIn || !baseParams.checkOut) && wantsBook && !dateResolution.hasDateExpression) {
+    const defDates = resolveNaturalDates("check in today check out tomorrow", options.referenceDate || new Date());
+    if (defDates.valid) {
+      baseParams.checkIn = defDates.checkIn;
+      baseParams.checkOut = defDates.checkOut;
+    }
+  }
 
   const actions = [];
   let clarificationQuestion = null;
@@ -684,10 +794,20 @@ function deterministicParseIntent(
       parameters: {},
       dependsOn: [],
     });
+  } else if (wantsCancelBooking) {
+    actions.push({
+      id: "step_1",
+      action: "CANCEL_BOOKING",
+      parameters: baseParams.bookingId ? { bookingId: baseParams.bookingId } : {},
+      dependsOn: [],
+    });
   } else if (
     /\b(my\s+saved|saved\s+(?:properties|stays|listings|homestays)|shortlist|bookmarks?)\b/i.test(
       lower
-    )
+    ) &&
+    !wantsSearch &&
+    !wantsRank &&
+    !wantsSave
   ) {
     actions.push({
       id: "step_1",
@@ -695,15 +815,95 @@ function deterministicParseIntent(
       parameters: {},
       dependsOn: [],
     });
+    let lastSavedChainId = "step_1";
     if (wantsCompare) {
+      const cmpId = `step_${actions.length + 1}`;
       actions.push({
-        id: "step_2",
+        id: cmpId,
         action: "COMPARE_PROPERTIES",
         parameters: {
           compareBy: compareBy.length ? compareBy : ["price", "amenities", "rating"],
         },
-        dependsOn: ["step_1"],
+        dependsOn: [lastSavedChainId],
       });
+      lastSavedChainId = cmpId;
+    }
+    if (wantsBookingSummary || wantsBook) {
+      const explicitSel = extractExplicitSelectionHint(text);
+      const hasTarget = Boolean(
+        baseParams.listingId ||
+          baseParams.listingTitle ||
+          explicitSel ||
+          conversationContext?.lastSelectedId
+      );
+      if (baseParams.checkIn && baseParams.checkOut) {
+        const availId = `step_${actions.length + 1}`;
+        actions.push({
+          id: availId,
+          action: "CHECK_AVAILABILITY",
+          parameters: {
+            checkIn: baseParams.checkIn,
+            checkOut: baseParams.checkOut,
+            ...(baseParams.guests ? { guests: baseParams.guests } : {}),
+            ...(baseParams.listingId ? { listingId: baseParams.listingId } : {}),
+          },
+          dependsOn: [lastSavedChainId],
+        });
+        lastSavedChainId = availId;
+      }
+      const summaryId = `step_${actions.length + 1}`;
+      actions.push({
+        id: summaryId,
+        action: "SHOW_BOOKING_SUMMARY",
+        parameters: {
+          ...(baseParams.listingId ? { listingId: baseParams.listingId } : {}),
+          ...(baseParams.listingTitle ? { listingTitle: baseParams.listingTitle } : {}),
+          ...(explicitSel ? { selection: explicitSel } : {}),
+          ...(baseParams.guests ? { guests: baseParams.guests } : {}),
+          ...(baseParams.checkIn ? { checkIn: baseParams.checkIn } : {}),
+          ...(baseParams.checkOut ? { checkOut: baseParams.checkOut } : {}),
+          requiresExplicitSelection: !hasTarget,
+        },
+        dependsOn: [lastSavedChainId],
+      });
+      lastSavedChainId = summaryId;
+
+      if (wantsBook) {
+        const bookId = `step_${actions.length + 1}`;
+        actions.push({
+          id: bookId,
+          action: "BOOK_STAY",
+          parameters: {
+            ...(baseParams.listingId ? { listingId: baseParams.listingId } : {}),
+            ...(baseParams.listingTitle ? { listingTitle: baseParams.listingTitle } : {}),
+            ...(explicitSel ? { selection: explicitSel } : {}),
+            ...(baseParams.guests ? { guests: baseParams.guests } : {}),
+            ...(baseParams.checkIn ? { checkIn: baseParams.checkIn } : {}),
+            ...(baseParams.checkOut ? { checkOut: baseParams.checkOut } : {}),
+            requiresExplicitSelection: !hasTarget,
+            ...(wantsPayment ? { createPendingForCheckout: true } : {}),
+          },
+          dependsOn: [lastSavedChainId],
+        });
+        lastSavedChainId = bookId;
+
+        if (wantsPayment) {
+          actions.push({
+            id: `step_${actions.length + 1}`,
+            action: "INITIATE_PAYMENT",
+            parameters: {
+              targetUrl: "/payment",
+              routeKey: "PAYMENT",
+              pageTitle: "Payment & Checkout",
+              ...(baseParams.listingId ? { listingId: baseParams.listingId } : {}),
+              ...(baseParams.checkIn ? { checkIn: baseParams.checkIn } : {}),
+              ...(baseParams.checkOut ? { checkOut: baseParams.checkOut } : {}),
+              ...(baseParams.guests ? { guests: baseParams.guests } : {}),
+            },
+            dependsOn: [bookId],
+          });
+        }
+      }
     }
   } else if (
     /\b(create|add|publish|list\s+(?:a|my)?\s*new)\b/i.test(lower) &&
@@ -756,6 +956,7 @@ function deterministicParseIntent(
     wantsUnsave ||
     wantsBookingSummary ||
     wantsBook ||
+    wantsPayment ||
     wantsViewDetails
   ) {
     let lastWorkingSetStepId = null;
@@ -795,22 +996,41 @@ function deterministicParseIntent(
         dependsOn: [],
       });
     } else {
-      if (hasSearchConstraints || (!hasSessionContext && (wantsSearch || wantsCompare))) {
+      if (hasSearchConstraints || (!hasSessionContext && (wantsSearch || wantsCompare || wantsRank))) {
         const searchId = `step_${actions.length + 1}`;
         const hasOnlyFilters = !baseParams.location && hasSearchConstraints;
+        let searchSort = baseParams.sort || undefined;
+        if (wantsRank && !searchSort) {
+          if (/\b(highest\s+rated|best\s+rated|top\s+rated)\b/i.test(lower)) searchSort = "rating_desc";
+          else if (/\b(most\s+expensive)\b/i.test(lower)) searchSort = "price_desc";
+          else if (/\b(most\s+amenities|most\s+facilities)\b/i.test(lower)) searchSort = "amenities_desc";
+          else searchSort = "price_asc";
+        }
+        const effectiveSearchLimit =
+          wantsRank && (!baseParams.limit || baseParams.limit === 1) && !wantsCompare
+            ? 24
+            : baseParams.limit || (wantsRank && rankLimit && !wantsSearch ? rankLimit : undefined);
+
         actions.push({
           id: searchId,
           action: hasOnlyFilters ? "FILTER_LISTINGS" : "SEARCH_LISTINGS",
           parameters: {
             ...baseParams,
-            limit:
-              baseParams.limit ||
-              (wantsRank && rankLimit && !wantsSearch ? rankLimit : undefined),
+            ...(searchSort ? { sort: searchSort } : {}),
+            limit: effectiveSearchLimit,
           },
           dependsOn: [],
         });
         lastWorkingSetStepId = searchId;
       }
+
+      const explicitSelHint = extractExplicitSelectionHint(text);
+      const isSingleRankSelection = Boolean(
+        wantsRank &&
+          !rankLimit &&
+          !wantsCompare &&
+          (requestedOrdinal || explicitSelHint || wantsSave || wantsBook || wantsViewDetails)
+      );
 
       if (wantsRank && (lastWorkingSetStepId || hasSessionContext)) {
         const rankId = `step_${actions.length + 1}`;
@@ -823,12 +1043,14 @@ function deterministicParseIntent(
           sortMode = "amenities_desc";
         }
 
+        const resolvedOrdinal = requestedOrdinal || (isSingleRankSelection ? 1 : null);
         actions.push({
           id: rankId,
           action: "RANK_LISTINGS",
           parameters: {
             sort: sortMode,
-            limit: rankLimit || (wantsCompare ? 3 : baseParams.limit || 5),
+            limit: rankLimit || (wantsCompare ? 3 : resolvedOrdinal || 5),
+            ...(resolvedOrdinal ? { ordinal: resolvedOrdinal } : {}),
           },
           dependsOn: lastWorkingSetStepId ? [lastWorkingSetStepId] : [],
         });
@@ -862,6 +1084,7 @@ function deterministicParseIntent(
               ? compareBy
               : ["price", "amenities", "rating"],
             limit: rankLimit || baseParams.limit || 3,
+            ...(wantsRemainingCompare ? { excludeSelected: true } : {}),
             ...(baseParams.checkIn ? { checkIn: baseParams.checkIn } : {}),
             ...(baseParams.checkOut ? { checkOut: baseParams.checkOut } : {}),
           },
@@ -870,12 +1093,18 @@ function deterministicParseIntent(
         lastWorkingSetStepId = compareId;
       }
 
-      const explicitSel = extractExplicitSelectionHint(text);
+      const explicitSel = explicitSelHint;
+      const isSingularAuto =
+        baseParams.limit === 1 &&
+        !wantsCompare &&
+        !/\bselected\s+(?:homestay|stay|property|listing|one)\b/i.test(lower);
       const hasExplicitTarget = Boolean(
         baseParams.listingId ||
           baseParams.listingTitle ||
           explicitSel ||
-          conversationContext?.lastSelectedId
+          conversationContext?.lastSelectedId ||
+          requestedOrdinal ||
+          isSingularAuto
       );
 
       let lastSelectionStepId = null;
@@ -889,7 +1118,7 @@ function deterministicParseIntent(
             ...(baseParams.listingTitle
               ? { listingTitle: baseParams.listingTitle }
               : {}),
-            ...(explicitSel ? { selection: explicitSel } : {}),
+            ...(explicitSel ? { selection: explicitSel } : isSingularAuto ? { selection: "first" } : {}),
             requiresExplicitSelection: !hasExplicitTarget,
           },
           dependsOn: lastWorkingSetStepId ? [lastWorkingSetStepId] : [],
@@ -927,7 +1156,7 @@ function deterministicParseIntent(
           parameters: {
             ...(baseParams.listingId ? { listingId: baseParams.listingId } : {}),
             ...(baseParams.listingTitle ? { listingTitle: baseParams.listingTitle } : {}),
-            ...(explicitSel ? { selection: explicitSel } : {}),
+            ...(explicitSel ? { selection: explicitSel } : isSingularAuto ? { selection: "first" } : {}),
             ...(baseParams.guests ? { guests: baseParams.guests } : {}),
             ...(baseParams.checkIn ? { checkIn: baseParams.checkIn } : {}),
             ...(baseParams.checkOut ? { checkOut: baseParams.checkOut } : {}),
@@ -940,24 +1169,91 @@ function deterministicParseIntent(
 
       if (wantsBook) {
         const bookId = `step_${actions.length + 1}`;
+        const canAutoConfirm =
+          hasExplicitTarget &&
+          !/\bselected\s+(?:homestay|stay|property|listing|one)\b/i.test(lower) &&
+          !wantsPayment;
         actions.push({
           id: bookId,
           action: "BOOK_STAY",
           parameters: {
             ...(baseParams.listingId ? { listingId: baseParams.listingId } : {}),
             ...(baseParams.listingTitle ? { listingTitle: baseParams.listingTitle } : {}),
-            ...(explicitSel ? { selection: explicitSel } : {}),
+            ...(explicitSel ? { selection: explicitSel } : isSingularAuto ? { selection: "first" } : {}),
             ...(baseParams.guests ? { guests: baseParams.guests } : {}),
             ...(baseParams.checkIn ? { checkIn: baseParams.checkIn } : {}),
             ...(baseParams.checkOut ? { checkOut: baseParams.checkOut } : {}),
             requiresExplicitSelection: !hasExplicitTarget,
+            ...(canAutoConfirm ? { autoConfirm: true } : {}),
+            ...(wantsPayment ? { createPendingForCheckout: true } : {}),
           },
           dependsOn: lastSelectionStepId ? [lastSelectionStepId] : [],
         });
         lastSelectionStepId = bookId;
+
+        if (wantsPayment) {
+          const payId = `step_${actions.length + 1}`;
+          actions.push({
+            id: payId,
+            action: "INITIATE_PAYMENT",
+            parameters: {
+              targetUrl: "/payment",
+              routeKey: "PAYMENT",
+              pageTitle: "Payment & Checkout",
+              ...(wantsNavigateSaved ? { nextAfterPayment: "/saved" } : {}),
+              ...(baseParams.listingId ? { listingId: baseParams.listingId } : {}),
+              ...(baseParams.checkIn ? { checkIn: baseParams.checkIn } : {}),
+              ...(baseParams.checkOut ? { checkOut: baseParams.checkOut } : {}),
+              ...(baseParams.guests ? { guests: baseParams.guests } : {}),
+            },
+            dependsOn: [bookId],
+          });
+          lastSelectionStepId = payId;
+        }
+      } else if (wantsPayment) {
+        const payId = `step_${actions.length + 1}`;
+        actions.push({
+          id: payId,
+          action: "INITIATE_PAYMENT",
+          parameters: {
+            targetUrl: "/payment",
+            routeKey: "PAYMENT",
+            pageTitle: "Payment & Checkout",
+            ...(wantsNavigateSaved ? { nextAfterPayment: "/saved" } : {}),
+            ...(baseParams.listingId ? { listingId: baseParams.listingId } : {}),
+            ...(baseParams.checkIn ? { checkIn: baseParams.checkIn } : {}),
+            ...(baseParams.checkOut ? { checkOut: baseParams.checkOut } : {}),
+            ...(baseParams.guests ? { guests: baseParams.guests } : {}),
+          },
+          dependsOn: lastSelectionStepId
+            ? [lastSelectionStepId]
+            : lastWorkingSetStepId
+            ? [lastWorkingSetStepId]
+            : [],
+        });
+        lastSelectionStepId = payId;
       }
 
-      if (wantsViewDetails && !wantsBook) {
+      if (wantsNavigateSaved && !wantsPayment) {
+        const navSavedId = `step_${actions.length + 1}`;
+        const navDeps = lastSelectionStepId
+          ? [lastSelectionStepId]
+          : lastWorkingSetStepId
+          ? [lastWorkingSetStepId]
+          : [];
+        actions.push({
+          id: navSavedId,
+          action: "NAVIGATE_PAGE",
+          parameters: {
+            targetUrl: "/saved",
+            routeKey: "SAVED",
+            pageTitle: "Saved Stays",
+          },
+          dependsOn: navDeps,
+        });
+      }
+
+      if ((wantsViewDetails || (requestedOrdinal && !wantsCompare && !wantsSave && !wantsNavigateSaved)) && !wantsBook && !wantsNavigateSaved) {
         const viewId = `step_${actions.length + 1}`;
         const deps = lastSelectionStepId
           ? [lastSelectionStepId]
@@ -973,7 +1269,7 @@ function deterministicParseIntent(
               ? { listingTitle: baseParams.listingTitle }
               : {}),
             ...(explicitSel ? { selection: explicitSel } : {}),
-            requiresExplicitSelection: !hasExplicitTarget,
+            requiresExplicitSelection: requestedOrdinal ? false : !hasExplicitTarget,
           },
           dependsOn: deps,
         });

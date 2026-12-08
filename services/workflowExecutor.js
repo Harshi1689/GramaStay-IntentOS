@@ -20,6 +20,7 @@ const {
 const { buildWorkflowPlan } = require("./workflowPlanner");
 const { buildComparisonData } = require("./comparisonService");
 const { retrieveKnowledge } = require("./ragService");
+const { calculateBookingCharges } = require("./paymentService");
 const { canManageListing } = require("../middleware/auth");
 
 function recommendBestStay(listings = []) {
@@ -270,6 +271,7 @@ async function executeWorkflow({
   user = null,
   sessionId = "",
   confirmed = false,
+  explicitConfirmed = undefined,
   conversationContext = null,
   referenceDate = new Date(),
 }) {
@@ -303,12 +305,19 @@ async function executeWorkflow({
   let partialFlag = false;
   let clarificationCount = 0;
 
+  const isFreshSearchPrompt = /\b(find|search|discover|browse)\b/i.test(rawPrompt || "");
   let activeCheckIn =
-    parsedIntent.params?.checkIn || conversationContext?.lastCheckIn || null;
+    parsedIntent.params?.checkIn ||
+    (!isFreshSearchPrompt ? conversationContext?.lastCheckIn : null) ||
+    null;
   let activeCheckOut =
-    parsedIntent.params?.checkOut || conversationContext?.lastCheckOut || null;
+    parsedIntent.params?.checkOut ||
+    (!isFreshSearchPrompt ? conversationContext?.lastCheckOut : null) ||
+    null;
   let activeGuests =
-    parsedIntent.params?.guests || conversationContext?.lastGuests || 1;
+    parsedIntent.params?.guests ||
+    (!isFreshSearchPrompt ? conversationContext?.lastGuests : null) ||
+    1;
 
   for (const step of steps) {
     const t0 = Date.now();
@@ -350,6 +359,7 @@ async function executeWorkflow({
 
     let depWorkingSet = [];
     let depSelectedListing = null;
+    let depBookingId = null;
     for (const depId of step.dependsOn || []) {
       const out = stepOutcomes.get(depId);
       if (out?.workingSet?.length) {
@@ -357,6 +367,9 @@ async function executeWorkflow({
       }
       if (out?.selectedListing) {
         depSelectedListing = out.selectedListing;
+      }
+      if (out?.bookingId) {
+        depBookingId = out.bookingId;
       }
     }
     const activeSet = depWorkingSet.length > 0 ? depWorkingSet : currentWorkingSet;
@@ -624,6 +637,27 @@ async function executeWorkflow({
       currentWorkingSet = ranked;
       hasFreshWorkingSet = true;
 
+      let ordinalPicked = null;
+      if (params.ordinal && Number(params.ordinal) >= 1) {
+        const idx = Number(params.ordinal) - 1;
+        if (idx < ranked.length) {
+          ordinalPicked = ranked[idx];
+          focusedListing = ordinalPicked;
+          verificationChecks.push({
+            name: `Ordinal selection (#${params.ordinal} ${sortMode})`,
+            passed: true,
+            detail: `Selected #${params.ordinal}: "${ordinalPicked.title}" (₹${Number(ordinalPicked.price).toLocaleString("en-IN")}/night).`,
+          });
+        } else {
+          partialFlag = true;
+          verificationChecks.push({
+            name: `Ordinal selection (#${params.ordinal} ${sortMode})`,
+            passed: false,
+            detail: `Requested #${params.ordinal} stay, but only ${ranked.length} stays were available.`,
+          });
+        }
+      }
+
       if (params.limit && ranked.length < params.limit) {
         partialFlag = true;
         verificationChecks.push({
@@ -631,7 +665,7 @@ async function executeWorkflow({
           passed: false,
           detail: `Requested top ${params.limit}, but only ${ranked.length} eligible stays were available.`,
         });
-      } else {
+      } else if (!params.ordinal) {
         verificationChecks.push({
           name: `Rank stays (${sortMode})`,
           passed: true,
@@ -640,11 +674,14 @@ async function executeWorkflow({
       }
 
       step.status = "completed";
-      step.detail = `Ranked ${ranked.length} stays by ${sortMode}.`;
+      step.detail = ordinalPicked
+        ? `Ranked ${ranked.length} stays by ${sortMode}; selected #${params.ordinal}: ${ordinalPicked.title}.`
+        : `Ranked ${ranked.length} stays by ${sortMode}.`;
       step.durationMs = Math.max(1, Date.now() - t0);
       stepOutcomes.set(step.stepId, {
         status: "completed",
         workingSet: ranked,
+        ...(ordinalPicked ? { selectedListing: ordinalPicked } : {}),
       });
       continue;
     }
@@ -795,6 +832,15 @@ async function executeWorkflow({
           .lean();
       }
 
+      if (params.excludeSelected && conversationContext?.lastSelectedId && compareSet.length > 1) {
+        const remaining = compareSet.filter(
+          (l) => String(l._id) !== String(conversationContext.lastSelectedId)
+        );
+        if (remaining.length > 0) {
+          compareSet = remaining;
+        }
+      }
+
       if (params.limit && compareSet.length > params.limit) {
         compareSet = compareSet.slice(0, params.limit);
       } else if (!params.limit && compareSet.length > 4) {
@@ -888,6 +934,8 @@ async function executeWorkflow({
       if (!user) {
         step.status = "failed";
         step.detail = `Sign in required before saving "${target.title}".`;
+        intendedDestination = "/intent";
+        requiresAuthRedirect = true;
         errors.push({
           code: "UNAUTHENTICATED",
           message: `Please sign in to save "${target.title}" to your shortlist.`,
@@ -915,9 +963,11 @@ async function executeWorkflow({
         { returnDocument: "after" }
       ).lean();
 
-      const verifiedInDb = (updatedUser?.savedListings || []).some(
-        (id) => String(id) === String(target._id)
-      );
+      const persistedInDb = await User.exists({
+        _id: user._id,
+        savedListings: target._id,
+      });
+      const verifiedInDb = Boolean(persistedInDb);
       savedListing = target;
       focusedListing = target;
 
@@ -1153,6 +1203,8 @@ async function executeWorkflow({
       if (!user) {
         step.status = "failed";
         step.detail = "Sign in required to create a confirmed booking.";
+        intendedDestination = "/intent";
+        requiresAuthRedirect = true;
         errors.push({
           code: "UNAUTHENTICATED",
           message: "Please sign in before confirming your booking.",
@@ -1201,7 +1253,14 @@ async function executeWorkflow({
         continue;
       }
 
-      if (!confirmed) {
+      const shouldCreatePendingForCheckout = Boolean(
+        params.createPendingForCheckout && !confirmed
+      );
+      const shouldExecuteDirectBooking = Boolean(
+        confirmed === true || (params.autoConfirm === true && explicitConfirmed !== false)
+      );
+
+      if (!shouldExecuteDirectBooking && !shouldCreatePendingForCheckout) {
         step.status = "requires_clarification";
         clarificationCount++;
         step.detail = `Awaiting your confirmation to book "${target.title}" from ${checkIn} to ${checkOut} (₹${avail.totalPrice.toLocaleString("en-IN")}).`;
@@ -1230,11 +1289,20 @@ async function executeWorkflow({
         continue;
       }
 
-      // Confirmed === true: create real Booking record & verify in MongoDB
+      // Create Booking record (confirmed OR pending_payment awaiting Razorpay checkout) & verify in MongoDB
       const refCode = `GSB-${Date.now().toString(36).toUpperCase().slice(-6)}-${Math.random()
         .toString(36)
         .slice(2, 5)
         .toUpperCase()}`;
+
+      const targetBookingStatus = shouldCreatePendingForCheckout ? "pending_payment" : "confirmed";
+      const charges = shouldCreatePendingForCheckout
+        ? calculateBookingCharges(target.price, avail.nights)
+        : {
+            subtotal: avail.totalPrice,
+            taxesAndFees: 0,
+            totalPayable: avail.totalPrice,
+          };
 
       const createdBooking = await Booking.create({
         listing: target._id,
@@ -1246,14 +1314,17 @@ async function executeWorkflow({
         checkOut,
         nights: avail.nights,
         pricePerNight: Number(target.price),
-        totalPrice: avail.totalPrice,
+        subtotal: charges.subtotal,
+        taxesAndFees: charges.taxesAndFees,
+        totalPrice: charges.totalPayable,
         referenceCode: refCode,
-        status: "confirmed",
+        status: targetBookingStatus,
+        paymentStatus: shouldCreatePendingForCheckout ? "unpaid" : "paid",
       });
 
       const verifiedBooking = await Booking.findById(createdBooking._id).lean();
       const persistedOk = Boolean(
-        verifiedBooking && verifiedBooking.status === "confirmed"
+        verifiedBooking && verifiedBooking.status === targetBookingStatus
       );
 
       if (!persistedOk) {
@@ -1284,24 +1355,32 @@ async function executeWorkflow({
         nights: verifiedBooking.nights,
         guests: verifiedBooking.guests,
         pricePerNight: verifiedBooking.pricePerNight,
+        subtotal: verifiedBooking.subtotal,
+        taxesAndFees: verifiedBooking.taxesAndFees,
         totalPrice: verifiedBooking.totalPrice,
         status: verifiedBooking.status,
+        paymentStatus: verifiedBooking.paymentStatus,
       };
       focusedListing = target;
 
       verificationChecks.push({
-        name: `Booking confirmed in MongoDB (${verifiedBooking.referenceCode})`,
+        name: shouldCreatePendingForCheckout
+          ? `Pending booking created for checkout (${verifiedBooking.referenceCode})`
+          : `Booking confirmed in MongoDB (${verifiedBooking.referenceCode})`,
         passed: true,
-        detail: `Confirmed booking ID ${verifiedBooking._id} for "${target.title}" (${checkIn} to ${checkOut}, ₹${verifiedBooking.totalPrice.toLocaleString("en-IN")}).`,
+        detail: `${shouldCreatePendingForCheckout ? "Pending-payment booking" : "Confirmed booking"} ID ${verifiedBooking._id} for "${target.title}" (${checkIn} to ${checkOut}, ₹${verifiedBooking.totalPrice.toLocaleString("en-IN")}).`,
       });
 
       step.status = "completed";
-      step.detail = `Booking confirmed in MongoDB (Ref: ${verifiedBooking.referenceCode}).`;
+      step.detail = shouldCreatePendingForCheckout
+        ? `Created pending booking in MongoDB (Ref: ${verifiedBooking.referenceCode}, awaiting payment verification).`
+        : `Booking confirmed in MongoDB (Ref: ${verifiedBooking.referenceCode}).`;
       step.durationMs = Math.max(1, Date.now() - t0);
       stepOutcomes.set(step.stepId, {
         status: "completed",
         workingSet: activeSet,
         selectedListing: target,
+        bookingId: String(verifiedBooking._id),
       });
       continue;
     }
@@ -1771,6 +1850,80 @@ async function executeWorkflow({
       continue;
     }
 
+    // ---- 14B. CANCEL_BOOKING ----
+    if (step.action === "CANCEL_BOOKING") {
+      if (!user) {
+        intendedDestination = "/bookings";
+        requiresAuthRedirect = true;
+        step.status = "failed";
+        step.detail = "Please sign in to cancel your pending booking.";
+        errors.push({
+          code: "UNAUTHENTICATED",
+          message: "Authentication required to cancel bookings.",
+          recoveryHint: "Sign in to manage your bookings.",
+        });
+        step.durationMs = Math.max(1, Date.now() - t0);
+        stepOutcomes.set(step.stepId, { status: "failed", workingSet: [] });
+        continue;
+      }
+
+      const targetBooking =
+        params.bookingId && mongoose.Types.ObjectId.isValid(params.bookingId)
+          ? await Booking.findOne({ _id: params.bookingId, user: user._id })
+          : await Booking.findOne({
+              user: user._id,
+              status: { $in: ["pending_payment", "payment_failed"] },
+            }).sort({ updatedAt: -1 });
+
+      if (!targetBooking) {
+        step.status = "requires_clarification";
+        clarificationCount++;
+        step.detail = "You do not have any pending bookings awaiting payment right now.";
+        verificationChecks.push({
+          name: "Pending booking found to cancel",
+          passed: false,
+          detail: "No pending_payment or payment_failed bookings matched your account.",
+        });
+        actionLink = { label: "Open My Bookings", href: "/bookings" };
+        step.durationMs = Math.max(1, Date.now() - t0);
+        stepOutcomes.set(step.stepId, { status: "requires_clarification", workingSet: [] });
+        continue;
+      }
+
+      targetBooking.status = "cancelled";
+      targetBooking.paymentStatus = "cancelled";
+      await targetBooking.save();
+
+      const listingDoc = await Listing.findById(targetBooking.listing).lean();
+      bookingRecord = {
+        bookingId: String(targetBooking._id),
+        referenceCode: targetBooking.referenceCode,
+        listingId: String(targetBooking.listing),
+        listingTitle: listingDoc ? listingDoc.title : "Selected stay",
+        location: listingDoc ? listingDoc.location : "",
+        checkIn: targetBooking.checkIn,
+        checkOut: targetBooking.checkOut,
+        nights: targetBooking.nights,
+        guests: targetBooking.guests,
+        pricePerNight: targetBooking.pricePerNight,
+        totalPrice: targetBooking.totalPrice,
+        status: "cancelled",
+        paymentStatus: "cancelled",
+      };
+
+      verificationChecks.push({
+        name: `Booking cancelled (${targetBooking.referenceCode})`,
+        passed: true,
+        detail: `Marked booking ${targetBooking._id} as cancelled in MongoDB.`,
+      });
+      actionLink = { label: "View Bookings", href: "/bookings" };
+      step.status = "completed";
+      step.detail = `Cancelled pending booking (${targetBooking.referenceCode}).`;
+      step.durationMs = Math.max(1, Date.now() - t0);
+      stepOutcomes.set(step.stepId, { status: "completed", workingSet: [] });
+      continue;
+    }
+
     // ---- 14. VIEW_BOOKINGS ----
     if (step.action === "VIEW_BOOKINGS") {
       if (!user) {
@@ -1840,9 +1993,11 @@ async function executeWorkflow({
       }
 
       let paymentHref = null;
+      const resolvedBookingId =
+        params.bookingId || depBookingId || bookingRecord?.bookingId || null;
 
-      if (params.bookingId && mongoose.Types.ObjectId.isValid(params.bookingId)) {
-        const bk = await Booking.findById(params.bookingId).lean();
+      if (resolvedBookingId && mongoose.Types.ObjectId.isValid(resolvedBookingId)) {
+        const bk = await Booking.findById(resolvedBookingId).lean();
         if (!bk || String(bk.user) !== String(user._id)) {
           step.status = "failed";
           step.detail = "Booking could not be accessed for checkout.";
@@ -1855,7 +2010,22 @@ async function executeWorkflow({
           stepOutcomes.set(step.stepId, { status: "failed", workingSet: [] });
           continue;
         }
+        if (bk.status === "cancelled") {
+          step.status = "failed";
+          step.detail = "Cannot initiate payment for a cancelled booking.";
+          errors.push({
+            code: "INVALID_BOOKING_STATUS",
+            message: "This booking has been cancelled and cannot be paid.",
+            recoveryHint: "Create a new booking to proceed to checkout.",
+          });
+          step.durationMs = Math.max(1, Date.now() - t0);
+          stepOutcomes.set(step.stepId, { status: "failed", workingSet: [] });
+          continue;
+        }
         paymentHref = `/payment?bookingId=${encodeURIComponent(String(bk._id))}`;
+        if (params.nextAfterPayment) {
+          paymentHref += `&next=${encodeURIComponent(params.nextAfterPayment)}`;
+        }
       } else if (targetListingId && mongoose.Types.ObjectId.isValid(targetListingId)) {
         const listingDoc = await Listing.findById(targetListingId).lean();
         if (listingDoc) {
@@ -2051,9 +2221,19 @@ async function executeWorkflow({
     );
   }
   if (bookingRecord) {
-    summaryParts.push(
-      `booking confirmed (${bookingRecord.referenceCode}) for "${bookingRecord.listingTitle}"`
-    );
+    if (bookingRecord.status === "pending_payment") {
+      summaryParts.push(
+        `pending booking created (${bookingRecord.referenceCode}) for "${bookingRecord.listingTitle}" — proceeding to Payment`
+      );
+    } else if (bookingRecord.status === "cancelled") {
+      summaryParts.push(
+        `cancelled pending booking (${bookingRecord.referenceCode}) for "${bookingRecord.listingTitle}"`
+      );
+    } else {
+      summaryParts.push(
+        `booking confirmed (${bookingRecord.referenceCode}) for "${bookingRecord.listingTitle}"`
+      );
+    }
   } else if (bookingSummary) {
     summaryParts.push(
       `booking summary ready for "${bookingSummary.title}" (${bookingSummary.checkIn} to ${bookingSummary.checkOut}, ₹${bookingSummary.totalPrice.toLocaleString("en-IN")})`
