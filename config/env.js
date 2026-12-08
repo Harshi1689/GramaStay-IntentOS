@@ -36,9 +36,13 @@ function loadEnvFile() {
 
 loadEnvFile();
 
+const configuredMongoUrl = process.env.MONGO_URL || process.env.MONGODB_URI || "";
+
 module.exports = {
   PORT: Number(process.env.PORT) || 3000,
-  MONGO_URL: process.env.MONGO_URL || "mongodb://127.0.0.1:27017/GramaStays",
+  MONGO_URL: configuredMongoUrl || "mongodb://127.0.0.1:27017/GramaStays",
+  HAS_CONFIGURED_MONGO_URL: Boolean(configuredMongoUrl),
+  IS_VERCEL: Boolean(process.env.VERCEL),
   NODE_ENV: process.env.NODE_ENV || "development",
   SESSION_SECRET:
     process.env.SESSION_SECRET || "gramastay-intentos-dev-session-secret-2026",

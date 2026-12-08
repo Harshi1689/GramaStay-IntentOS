@@ -5,7 +5,14 @@ const ejsMate = require("ejs-mate");
 const session = require("express-session");
 const { MongoStore } = require("connect-mongo");
 
-const { PORT, MONGO_URL, NODE_ENV, SESSION_SECRET } = require("./config/env");
+const {
+  PORT,
+  MONGO_URL,
+  HAS_CONFIGURED_MONGO_URL,
+  IS_VERCEL,
+  NODE_ENV,
+  SESSION_SECRET,
+} = require("./config/env");
 const { connectDB } = require("./config/db");
 const ExpressError = require("./utils/ExpressError");
 const wrapasync = require("./utils/wrapasync");
@@ -25,20 +32,50 @@ const apiPaymentRoutes = require("./routes/apiPaymentRoutes");
 
 const app = express();
 
+// Trust Vercel / reverse-proxy headers so HTTPS cookies & protocol detection work cleanly
+app.set("trust proxy", 1);
 app.engine("ejs", ejsMate);
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
+// Serve static assets before DB/session checks for fast cold-start responses
 app.use(express.static(path.join(__dirname, "public")));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(methodOverride("_method"));
 
-const sessionStore = MongoStore.create({
-  mongoUrl: MONGO_URL,
-  collectionName: "sessions",
-  ttl: 14 * 24 * 60 * 60,
+// Provide safe template locals even if a pre-session middleware errors (e.g. cold-start DB check)
+app.use((req, res, next) => {
+  res.locals.currentPath = req.path;
+  res.locals.currentUser = null;
+  res.locals.savedIds = new Set();
+  res.locals.canManageListing = () => false;
+  res.locals.flash = null;
+  next();
 });
+
+// Ensure MongoDB connection is active on every serverless invocation
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+const canUseMongoSessionStore = !IS_VERCEL || HAS_CONFIGURED_MONGO_URL;
+const sessionStore = canUseMongoSessionStore
+  ? MongoStore.create({
+      mongoUrl: MONGO_URL,
+      collectionName: "sessions",
+      ttl: 14 * 24 * 60 * 60,
+      mongoOptions: {
+        serverSelectionTimeoutMS: 8000,
+        maxPoolSize: 5,
+      },
+    })
+  : new session.MemoryStore();
 
 app.use(
   session({
@@ -49,6 +86,7 @@ app.use(
     cookie: {
       httpOnly: true,
       sameSite: "lax",
+      secure: "auto",
       maxAge: 14 * 24 * 60 * 60 * 1000,
     },
   })

@@ -519,8 +519,8 @@ async function run() {
       assert(renderedHtml.includes("Book Now"), "Comparison cards/table must include Book Now");
       assert(!renderedHtml.includes("Engine: deterministic") && !renderedHtml.includes("COMPARE_PROPERTIES"), "UI output must never leak technical labels");
 
-      // Also verify /history hides all internal developer debug sections
-      const historySsrRes = await fetch(`${baseUrl}/history`, { headers: { Cookie: travelerCookie } });
+      // Also verify /history hides all internal developer debug sections & removed footer tagline
+      const historySsrRes = await fetch(`${baseUrl}/history`, { headers: { Cookie: cookie } });
       assert.strictEqual(historySsrRes.status, 200);
       const historyHtml = await historySsrRes.text();
       assert(historyHtml.includes("Your Recent Requests"), "/history must render user-friendly title");
@@ -528,6 +528,8 @@ async function run() {
       assert(!historyHtml.includes("Engine:"), "/history must hide Engine source");
       assert(!historyHtml.includes("API Result Count"), "/history must hide API Result Count");
       assert(!historyHtml.includes("Audit Log"), "/history must hide Audit Log header");
+      assert(!historyHtml.includes("Verified rural hospitality"), "Removed footer tagline must not render");
+      assert(!historyHtml.includes("WebIntentOS"), "Removed footer WebIntentOS text must not render");
     }
 
     console.log("SUCCESS: All Part 1-8 IntentOS Automatic Execution & Payment Checkout & Clean Text Composer checks passed.");
