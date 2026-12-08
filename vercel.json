@@ -3,7 +3,7 @@
   "version": 2,
   "functions": {
     "api/index.js": {
-      "includeFiles": "{views,public,models,controllers,routes,services,middleware,utils,config}/**"
+      "includeFiles": "{init,views,public,models,controllers,routes,services,middleware,utils,config}/**"
     }
   },
   "rewrites": [

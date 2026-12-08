@@ -14,6 +14,7 @@ const {
   SESSION_SECRET,
 } = require("./config/env");
 const { connectDB } = require("./config/db");
+const { ensureInitialCatalogSeeded } = require("./config/seedIfEmpty");
 const ExpressError = require("./utils/ExpressError");
 const wrapasync = require("./utils/wrapasync");
 const { attachCurrentUser } = require("./middleware/auth");
@@ -54,10 +55,11 @@ app.use((req, res, next) => {
   next();
 });
 
-// Ensure MongoDB connection is active on every serverless invocation
+// Ensure MongoDB connection and initial catalog exist on every serverless invocation
 app.use(async (req, res, next) => {
   try {
     await connectDB();
+    await ensureInitialCatalogSeeded();
     next();
   } catch (err) {
     next(err);
